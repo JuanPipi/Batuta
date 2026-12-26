@@ -5,7 +5,7 @@ const COLORS = ['#8fb8d8', '#c7a2dc', '#e3c36f', '#7fc4b8', '#e39ab0'];
 let S, view = 'main', job = null, run = null, focused = null, filter = '';
 const cells = new Map(), early = new Map(), colors = new Map();
 
-/* ---------- imágenes ---------- */
+/* ---------- images ---------- */
 const KIND = /^image\/(png|jpeg|gif|webp)$/;
 function scaled(bm, max, q) {
   const k = Math.min(1, max / Math.max(bm.width, bm.height)), c = document.createElement('canvas');
@@ -26,15 +26,15 @@ async function attach(id, files) {
     await batuta.insert(id, paths.filter(Boolean)); return focus(id);
   }
   for (const f of files) {
-    if (!KIND.test(f.type)) { batuta.warn('En Chat solo puedes adjuntar imágenes PNG, JPG, GIF o WebP.'); continue; }
-    if (c.pics.length >= 8) { batuta.warn('Hasta 8 imágenes por mensaje.'); break; }
-    try { c.pics.push(await prepare(f)); } catch { batuta.warn('No se pudo leer esa imagen.'); }
+    if (!KIND.test(f.type)) { batuta.warn('In Chat you can only attach PNG, JPG, GIF or WebP images.'); continue; }
+    if (c.pics.length >= 8) { batuta.warn('Up to 8 images per message.'); break; }
+    try { c.pics.push(await prepare(f)); } catch { batuta.warn('Could not read that image.'); }
   }
   c.showPics(); focus(id);
 }
 for (const e of ['dragover', 'drop']) document.addEventListener(e, x => x.preventDefault());
 
-/* ---------- marcos ---------- */
+/* ---------- frames ---------- */
 function color(s) {
   if (s.first || s.lead) return 'var(--a)';
   if (!colors.has(s.id)) {
@@ -57,7 +57,7 @@ function makeTerm(cell, s) {
   term.open(box);
   term.attachCustomKeyEventHandler(e => {
     if (e.type !== 'keydown') return true;
-    if (e.ctrlKey && !e.altKey && e.code === 'KeyV') return false; // pega el navegador
+    if (e.ctrlKey && !e.altKey && e.code === 'KeyV') return false; // the browser handles the paste
     if (e.ctrlKey && e.code === 'KeyC' && term.hasSelection()) { navigator.clipboard.writeText(term.getSelection()); term.clearSelection(); return false; }
     if (e.shiftKey && e.key === 'Enter') { e.preventDefault(); batuta.input(s.id, '\x1b\r'); return false; }
     return true;
@@ -75,10 +75,10 @@ function makeTerm(cell, s) {
 }
 
 function makeChat(cell, s) {
-  cell.el.insertAdjacentHTML('beforeend', `<div class="in" aria-live="polite"></div><div class="att"></div><form><span class="k">&gt;</span><textarea rows="1" aria-label="Mensaje para ${esc(s.name)}"></textarea></form>`);
+  cell.el.insertAdjacentHTML('beforeend', `<div class="in" aria-live="polite"></div><div class="att"></div><form><span class="k">&gt;</span><textarea rows="1" aria-label="Message to ${esc(s.name)}"></textarea></form>`);
   const ta = cell.el.querySelector('textarea'), form = cell.el.querySelector('form');
   const att = cell.el.querySelector('.att'); cell.pics = [];
-  cell.showPics = () => { att.innerHTML = cell.pics.map((p, i) => `<button type="button" data-i="${i}" aria-label="Quitar imagen ${i + 1}"><img src="${esc(p.thumb)}" alt=""></button>`).join(''); };
+  cell.showPics = () => { att.innerHTML = cell.pics.map((p, i) => `<button type="button" data-i="${i}" aria-label="Remove image ${i + 1}"><img src="${esc(p.thumb)}" alt=""></button>`).join(''); };
   att.onclick = e => { const b = e.target.closest('button'); if (b) { cell.pics.splice(Number(b.dataset.i), 1); cell.showPics(); ta.focus(); } };
   const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(150, ta.scrollHeight) + 'px'; };
   ta.addEventListener('input', grow);
@@ -90,9 +90,9 @@ function makeChat(cell, s) {
 function paintChat(id, log, busy) {
   const cell = cells.get(id); if (!cell || cell.kind !== 'chat') return;
   const box = cell.el.querySelector('.in'), stick = box.scrollHeight - box.scrollTop - box.clientHeight < 80, s = S.sessions.find(x => x.id === id) || {};
-  box.innerHTML = (log.length ? '' : '<p class="d">Pregunta, piensa o escribe.\nAquí no toco tus archivos.</p>') +
-    log.map(m => m.who === 'u' ? (m.pics && m.pics.length ? `<div class="pics">${m.pics.map(p => `<img src="${esc(p)}" alt="Imagen adjunta">`).join('')}</div>` : '') + (m.text.trim() ? `<p class="ub">${esc(m.text)}</p>` : '') : m.who === 'm' ? `<p class="mb"><span class="gold">★ Claudio</span>\n${esc(m.text)}</p>` : m.who === 'e' ? `<p class="bad">${esc(m.text)}</p>` : rich(m.text)).join('') +
-    (busy ? '<p class="k">✻ Pensando…</p><button class="tc" data-do="stop">Detener</button>' : log.length && !s.run ? '<button class="tc" data-do="toCode">Pasar a código</button>' : '');
+  box.innerHTML = (log.length ? '' : '<p class="d">Ask, think or write.\nYour files stay untouched here.</p>') +
+    log.map(m => m.who === 'u' ? (m.pics && m.pics.length ? `<div class="pics">${m.pics.map(p => `<img src="${esc(p)}" alt="Attached image">`).join('')}</div>` : '') + (m.text.trim() ? `<p class="ub">${esc(m.text)}</p>` : '') : m.who === 'm' ? `<p class="mb"><span class="gold">★ Claudio</span>\n${esc(m.text)}</p>` : m.who === 'e' ? `<p class="bad">${esc(m.text)}</p>` : rich(m.text)).join('') +
+    (busy ? '<p class="k">✻ Thinking…</p><button class="tc" data-do="stop">Stop</button>' : log.length && !s.run ? '<button class="tc" data-do="toCode">Switch to code</button>' : '');
   if (stick) box.scrollTop = box.scrollHeight;
 }
 
@@ -109,12 +109,12 @@ function cellFor(s) {
   }
   c.el.style.setProperty('--c', color(s));
   const title = s.title || s.name, alias = s.title && !s.run && s.name !== 'Claudio' ? s.name + ' · ' : '';
-  const head = `${esc(alias + title)}${s.team || s.run ? '' : `<small> · ${s.kind === 'chat' ? 'chat' : 'código'}</small>`}`;
+  const head = `${esc(alias + title)}${s.team || s.run ? '' : `<small> · ${s.kind === 'chat' ? 'chat' : 'code'}</small>`}`;
   if (c.head !== head) c.el.querySelector('h2').innerHTML = c.head = head;
   const loose = S.sessions.filter(x => !x.team && !x.run).length;
-  const img = '<button class="x img" data-do="img" title="Adjuntar imagen. También puedes pegarla o arrastrarla">+ img</button>';
-  const act = img + (s.first ? loose > 2 ? `<button class="x star" data-do="star" aria-pressed="${S.star}" title="Que este chat dirija a los otros">${S.star ? '★ dirige' : '☆ dirigir'}</button>` : '' : `<button class="x" data-do="close" aria-label="Cerrar ${esc(title)}">×</button>`);
-  const shut = s.state === 'closed' ? '<button class="shut" data-do="reopen">Se cerró. Volver a abrir</button>' : '';
+  const img = '<button class="x img" data-do="img" title="Attach an image. You can also paste it or drag it in">+ img</button>';
+  const act = img + (s.first ? loose > 2 ? `<button class="x star" data-do="star" aria-pressed="${S.star}" title="Let this session direct the others">${S.star ? '★ directing' : '☆ direct'}</button>` : '' : `<button class="x" data-do="close" aria-label="Close ${esc(title)}">×</button>`);
+  const shut = s.state === 'closed' ? '<button class="shut" data-do="reopen">It closed. Reopen</button>' : '';
   if (c.act !== act + shut) c.el.querySelector('.act').innerHTML = c.act = act + shut;
   c.cls = 'c' + (s.first || s.lead ? ' tu' : '') + (s.kind === 'chat' ? ' chat' : '') + (s.state === 'waiting' ? ' wait' : '');
   return c;
@@ -122,12 +122,12 @@ function cellFor(s) {
 
 function drop(id) { const c = cells.get(id); if (!c) return; if (c.ro) c.ro.disconnect(); if (c.term) c.term.dispose(); c.el.remove(); cells.delete(id); }
 
-/* ---------- pintar ---------- */
+/* ---------- drawing ---------- */
 const FAIL = { bad: 1, denied: 1, missed: 1 };
-const RES = { ok: '<span class="o">✓ bien</span>', bad: '<span class="bad">✕ falló</span>', denied: '<span class="w">! a medias</span>', missed: '<span class="w">no corrió</span>' };
+const RES = { ok: '<span class="o">✓ done</span>', bad: '<span class="bad">✕ failed</span>', denied: '<span class="w">! partial</span>', missed: '<span class="w">did not run</span>' };
 const day = t => { const a = new Date(t), b = new Date(); a.setHours(0, 0, 0, 0); b.setHours(0, 0, 0, 0); return Math.round((a - b) / 864e5); };
-const hour = t => new Date(t).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit', hour12: false });
-const when = t => { const d = day(t); return (d === 0 ? 'Hoy' : d === -1 ? 'Ayer' : d === 1 ? 'Mañana' : new Date(t).toLocaleDateString('es', { weekday: 'short', day: 'numeric', month: 'short' })) + ', ' + hour(t); };
+const hour = t => new Date(t).toLocaleTimeString('en', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const when = t => { const d = day(t); return (d === 0 ? 'Today' : d === -1 ? 'Yesterday' : d === 1 ? 'Tomorrow' : new Date(t).toLocaleDateString('en', { weekday: 'short', day: 'numeric', month: 'short' })) + ', ' + hour(t); };
 const lasted = ms => ms < 60000 ? Math.max(1, Math.round(ms / 1000)) + ' s' : `${Math.floor(ms / 60000)} min ${Math.round(ms % 60000 / 1000)} s`;
 
 function panel(key, col, html) {
@@ -139,10 +139,10 @@ function panel(key, col, html) {
 
 function jobsView() {
   const j = S.jobs.find(x => x.id === job), r = S.sessions.find(x => x.run);
-  const list = panel('jobs', '#e3c36f', `<h2>Programados</h2><div class="in"><div class="acts"><button data-do="newJob" data-key="new">+ Tarea</button></div>${S.jobs.map(x => `<button class="row" data-do="job" data-key="${x.id}" data-v="${x.id}" aria-pressed="${x.id === job}"><b>${esc(x.name)}</b>${x.running ? '<span class="k">✻ corriendo</span>' : x.runs[0] ? RES[x.runs[0].state] : '<span class="d">pendiente</span>'}<small>${esc(x.label)}<br>${x.off ? 'En pausa' : x.next ? 'Próxima: ' + when(x.next) : 'Ya no se repite'}</small></button>`).join('') || '<p class="d">Todavía no hay tareas. Crea una aquí o pídesela a un Claudio de código: «todos los lunes a las 9 resúmeme…».</p>'}</div>`);
+  const list = panel('jobs', '#e3c36f', `<h2>Scheduled</h2><div class="in"><div class="acts"><button data-do="newJob" data-key="new">+ Task</button></div>${S.jobs.map(x => `<button class="row" data-do="job" data-key="${x.id}" data-v="${x.id}" aria-pressed="${x.id === job}"><b>${esc(x.name)}</b>${x.running ? '<span class="k">✻ running</span>' : x.runs[0] ? RES[x.runs[0].state] : '<span class="d">pending</span>'}<small>${esc(x.label)}<br>${x.off ? 'Paused' : x.next ? 'Next: ' + when(x.next) : 'No more runs'}</small></button>`).join('') || '<p class="d">No tasks yet. Create one here or ask a code Claudio: “every Monday at 9, summarize…”.</p>'}</div>`);
   const out = [list];
   if (j) {
-    out.push(panel('runs', '#c7a2dc', `<h2>${esc(j.name)}</h2><button class="x" data-do="noJob" aria-label="Cerrar lista">×</button><div class="in"><div class="acts"><button data-do="runJob" data-key="run"${j.running ? ' disabled' : ''}>Ejecutar ahora</button><button data-do="pauseJob" data-key="pause">${j.off ? 'Reanudar' : 'Pausar'}</button><button data-do="deleteJob" data-key="del">${panel.sure === j.id ? '¿Seguro? Borrar' : 'Borrar'}</button></div>${j.running ? '<div class="row"><b>Ahora</b><span class="k">✻ corriendo</span></div>' : ''}${j.runs.map(x => x.id ? `<button class="row" data-do="run" data-key="${x.id}" data-v="${x.id}" aria-pressed="${x.id === run}"><b>${when(x.at)}</b>${RES[x.state]}<small>Duró ${lasted(x.ms)}</small></button>` : `<div class="row"><b>${when(x.at)}</b>${RES.missed}<small>Batuta estaba cerrada</small></div>`).join('') || (j.running ? '' : '<p class="d">Todavía no se ejecutó.</p>')}</div>`));
+    out.push(panel('runs', '#c7a2dc', `<h2>${esc(j.name)}</h2><button class="x" data-do="noJob" aria-label="Close list">×</button><div class="in"><div class="acts"><button data-do="runJob" data-key="run"${j.running ? ' disabled' : ''}>Run now</button><button data-do="pauseJob" data-key="pause">${j.off ? 'Resume' : 'Pause'}</button><button data-do="deleteJob" data-key="del">${panel.sure === j.id ? 'Sure? Delete' : 'Delete'}</button></div>${j.running ? '<div class="row"><b>Now</b><span class="k">✻ running</span></div>' : ''}${j.runs.map(x => x.id ? `<button class="row" data-do="run" data-key="${x.id}" data-v="${x.id}" aria-pressed="${x.id === run}"><b>${when(x.at)}</b>${RES[x.state]}<small>Took ${lasted(x.ms)}</small></button>` : `<div class="row"><b>${when(x.at)}</b>${RES.missed}<small>Batuta was closed</small></div>`).join('') || (j.running ? '' : '<p class="d">It has not run yet.</p>')}</div>`));
     if (r) out.push(cellFor(r).el);
   }
   return out;
@@ -151,31 +151,31 @@ function jobsView() {
 function side() {
   const loose = S.sessions.filter(s => !s.team && !s.run), team = S.sessions.filter(s => s.team), n = k => S.sessions.filter(s => s.state === k).length;
   const code = loose.filter(s => s.kind === 'code').length, w = n('waiting');
-  $('#folder').textContent = S.folder; $('#folder').title = S.folder + '\nTócala para cambiarla';
-  $('#st').innerHTML = [code && `${code} de código`, loose.length - code && `${loose.length - code} de chat`, S.star && `<span class="gold">★ dirige a ${loose.length - 1}</span>`, team.length && `${team.length} en equipo`, n('working') && `${n('working')} trabajando`, w && `<span class="w">${w} te espera${w > 1 ? 'n' : ''}</span>`].filter(Boolean).join('<br>');
+  $('#folder').textContent = S.folder; $('#folder').title = S.folder + '\nClick to change it';
+  $('#st').innerHTML = [code && `${code} code`, loose.length - code && `${loose.length - code} chat`, S.star && `<span class="gold">★ directing ${loose.length - 1}</span>`, team.length && `${team.length} in a team`, n('working') && `${n('working')} working`, w && `<span class="w">${w} waiting for you</span>`].filter(Boolean).join('<br>');
   const f = S.sessions.find(s => s.id === focused) || loose[0] || {};
   $('#model').textContent = String(f.model || '–').replace(/^claude-/, '');
-  const { five, week } = S.limits, tube = (v, t, l, a) => `<div role="img" aria-label="${a}: ${v == null ? 'sin datos' : Math.round(v) + '%'}"><b>${v == null ? '–' : Math.round(v) + '%'}</b><i style="--v:${Math.min(100, v || 0)}%;--t:${v >= 90 ? 'var(--red)' : t}"></i><span>${l}</span></div>`;
+  const { five, week } = S.limits, tube = (v, t, l, a) => `<div role="img" aria-label="${a}: ${v == null ? 'no data' : Math.round(v) + '%'}"><b>${v == null ? '–' : Math.round(v) + '%'}</b><i style="--v:${Math.min(100, v || 0)}%;--t:${v >= 90 ? 'var(--red)' : t}"></i><span>${l}</span></div>`;
   pet(w, n('working') + S.jobs.filter(j => j.running).length, five);
-  $('#tubes').innerHTML = tube(f.ctx, 'var(--b)', 'Chat', 'Contexto del chat') + tube(five && five.used, 'var(--a)', '5 h', 'Uso de 5 horas') + tube(week && week.used, 'var(--ok)', 'Sem.', 'Uso semanal');
-  $('#resets').innerHTML = five || week ? 'Se reinicia' + (five ? `<br>5 h: ${hour(five.resets * 1000)}` : '') + (week ? `<br>Sem.: ${when(week.resets * 1000)}` : '') : 'El uso aparece con la primera respuesta';
+  $('#tubes').innerHTML = tube(f.ctx, 'var(--b)', 'Chat', 'Chat context') + tube(five && five.used, 'var(--a)', '5 h', '5-hour usage') + tube(week && week.used, 'var(--ok)', 'Week', 'Weekly usage');
+  $('#resets').innerHTML = five || week ? 'Resets' + (five ? `<br>5 h: ${hour(five.resets * 1000)}` : '') + (week ? `<br>Week: ${when(week.resets * 1000)}` : '') : 'Usage appears after the first reply';
   const C = { ok: 'var(--ok)', warn: 'var(--gold)', bad: 'var(--red)', off: 'var(--dim)' };
-  $('#srv').innerHTML = '<small>Servicios</small>' + (S.status.length ? S.status.map(x => `<div title="${x.at ? 'Consultado a las ' + hour(x.at) : ''}"><b style="--s:${C[x.state]}">${esc(x.name)}</b><small>${esc(x.text)}</small></div>`).join('') : '<small>Consultando…</small>');
+  $('#srv').innerHTML = '<small>Services</small>' + (S.status.length ? S.status.map(x => `<div title="${x.at ? 'Checked at ' + hour(x.at) : ''}"><b style="--s:${C[x.state]}">${esc(x.name)}</b><small>${esc(x.text)}</small></div>`).join('') : '<small>Checking…</small>');
 }
 
 function pet(waiting, working, five) {
   const p = $('#pet'); p.hidden = !S.pet; if (!S.pet) return;
   const full = five && five.used >= 90, mood = waiting || full ? 'whistle' : working ? 'hot' : '';
-  const text = waiting ? 'te llaman' : full ? 'queda poco límite' : working ? 'en el fuego' : 'tranqui';
+  const text = waiting ? 'you are needed' : full ? 'limit running low' : working ? 'on the boil' : 'all calm';
   p.className = mood; p.dataset.n = mood === 'whistle' ? 3 : Math.min(3, working); p.setAttribute('aria-label', `${S.pet}: ${text}`);
   p.querySelector('small').textContent = `${S.pet} · ${text}`;
 }
 
 function tabs() {
-  const loose = S.sessions.filter(s => !s.team && !s.run), w = l => l.some(s => s.state === 'waiting') ? ' <i class="w">● te espera</i>' : '';
+  const loose = S.sessions.filter(s => !s.team && !s.run), w = l => l.some(s => s.state === 'waiting') ? ' <i class="w">● waiting</i>' : '';
   const tab = (v, label, extra = '') => `<span class="${view === v ? 'on' : ''}"><button data-v="${v}" aria-pressed="${view === v}">${label}</button>${extra}</span>`;
-  const html = tab('main', `Claudios ${loose.length}${w(loose)}`) + tab('jobs', `Programados ${S.jobs.length}${S.jobs.some(j => j.runs[0] && FAIL[j.runs[0].state]) ? ' <i class="bad">● revisar</i>' : ''}`) +
-    S.teams.map(t => tab(t.id, esc(t.name) + w(S.sessions.filter(s => s.team === t.id)), `<button data-q="${t.id}" aria-label="Cerrar ${esc(t.name)}">×</button>`)).join('');
+  const html = tab('main', `Claudios ${loose.length}${w(loose)}`) + tab('jobs', `Scheduled ${S.jobs.length}${S.jobs.some(j => j.runs[0] && FAIL[j.runs[0].state]) ? ' <i class="bad">● check</i>' : ''}`) +
+    S.teams.map(t => tab(t.id, esc(t.name) + w(S.sessions.filter(s => s.team === t.id)), `<button data-q="${t.id}" aria-label="Close ${esc(t.name)}">×</button>`)).join('');
   if (tabs.html !== html) $('#tabs').innerHTML = tabs.html = html;
   $('#new').disabled = $('#nch').disabled = loose.length >= S.max;
   $('#note').hidden = !S.notice; $('#note').textContent = S.notice;
@@ -202,21 +202,21 @@ function draw() {
 function focus(id) { const c = cells.get(id); if (!c) return; focused = id; if (c.term) c.term.focus(); else { const t = c.el.querySelector('textarea'); if (t) t.focus(); } side(); }
 async function go(v, id) { S = await batuta.init(); view = v; draw(); if (id) focus(id); }
 
-/* ---------- historial ---------- */
+/* ---------- history ---------- */
 let hn = 0;
 async function hist() {
   const n = ++hn, list = await batuta.history($('#hq').value, filter); if (n !== hn) return;
   let g = '';
   const html = list.map(h => {
-    const d = -day(h.at), k = d <= 0 ? 'Hoy' : d === 1 ? 'Ayer' : d < 7 ? 'Esta semana' : 'Antes', t = k === g ? '' : `<small>${g = k}</small>`;
-    const at = d < 2 ? hour(h.at) : new Date(h.at).toLocaleDateString('es', { day: 'numeric', month: 'short' });
-    return `${t}<button class="h${h.open ? ' on' : ''}" data-h="${h.id}" title="${esc(h.title)}\n${esc(h.cwd)}"><b>${esc(h.title)}</b><small>${at} · ${h.open ? '<span class="o">abierto</span>' : h.chat ? 'chat' : esc(h.cwd.split(/[\\/]/).filter(Boolean).slice(1).pop() || h.cwd)}</small></button>`;
-  }).join('') || '<p class="d">No hay chats con eso.</p>';
+    const d = -day(h.at), k = d <= 0 ? 'Today' : d === 1 ? 'Yesterday' : d < 7 ? 'This week' : 'Earlier', t = k === g ? '' : `<small>${g = k}</small>`;
+    const at = d < 2 ? hour(h.at) : new Date(h.at).toLocaleDateString('en', { day: 'numeric', month: 'short' });
+    return `${t}<button class="h${h.open ? ' on' : ''}" data-h="${h.id}" title="${esc(h.title)}\n${esc(h.cwd)}"><b>${esc(h.title)}</b><small>${at} · ${h.open ? '<span class="o">open</span>' : h.chat ? 'chat' : esc(h.cwd.split(/[\\/]/).filter(Boolean).slice(1).pop() || h.cwd)}</small></button>`;
+  }).join('') || '<p class="d">No matching chats.</p>';
   if (hist.html !== html) $('#hl').innerHTML = hist.html = html;
 }
 const showHist = on => { $('#hist').hidden = !on; $('#ht').setAttribute('aria-pressed', on); if (on) hist(); };
 
-/* ---------- acciones ---------- */
+/* ---------- actions ---------- */
 $('#new').onclick = async () => { const id = await batuta.open('code'); if (id) go('main', id); };
 $('#nch').onclick = async () => { const id = await batuta.open('chat'); if (id) go('main', id); };
 $('#esp').onclick = async () => { const id = await batuta.team(); if (id) { await go(id); const l = S.sessions.find(s => s.team === id && s.lead); if (l) focus(l.id); } };
@@ -244,17 +244,17 @@ const kinds = () => { for (const l of document.querySelectorAll('[data-w]')) l.h
 $('#jt').onchange = kinds; $('#jc').onclick = () => $('#dlg').close();
 $('#jf').onsubmit = async e => {
   e.preventDefault(); const t = $('#jt').value;
-  const w = t === 'cada' ? { type: t, min: Number($('#jm').value) } : t === 'una' ? { type: t, fecha: $('#jo').value } : t === 'semanal' ? { type: t, dia: Number($('#jd').value), hora: $('#jh').value } : { type: t, hora: $('#jh').value };
+  const w = t === 'every' ? { type: t, min: Number($('#jm').value) } : t === 'once' ? { type: t, date: $('#jo').value } : t === 'weekly' ? { type: t, day: Number($('#jd').value), time: $('#jh').value } : { type: t, time: $('#jh').value };
   const bad = await batuta.addJob({ name: $('#jn').value, prompt: $('#jp').value, when: w });
   if (bad) $('#je').textContent = bad; else $('#dlg').close();
 };
 
-/* ---------- arranque ---------- */
+/* ---------- startup ---------- */
 batuta.onData((id, d) => { const c = cells.get(id); if (c && c.term) c.term.write(d); else { const q = early.get(id) || []; q.push(d); early.set(id, q); } });
 batuta.onChat(paintChat);
 batuta.onState(s => { if (!S) return; const busy = x => x.sessions.map(y => y.sid + y.state).join(); const changed = busy(s) !== busy(S); S = s; draw(); if (changed && !$('#hist').hidden) { clearTimeout(ht); ht = setTimeout(hist, 600); } });
 document.fonts.ready.then(() => batuta.init()).then(s => {
   S = s; draw(); showHist(innerWidth > 1100);
-  if (!s.claude) $('#grid').innerHTML = '<div class="c" style="--c:var(--a)"><h2>Falta Claude Code</h2><div class="in"><p>Batuta usa tu Claude Code, y no lo encontré en esta computadora.</p><p class="d">Instálalo desde claude.com/claude-code, inicia sesión y vuelve a abrir Batuta.</p></div></div>';
+  if (!s.claude) $('#grid').innerHTML = '<div class="c" style="--c:var(--a)"><h2>Claude Code is missing</h2><div class="in"><p>Batuta uses your Claude Code, and it was not found on this computer.</p><p class="d">Install it from claude.com/claude-code, sign in and open Batuta again.</p></div></div>';
   setInterval(() => { side(); if (view === 'jobs') draw(); }, 30000);
 });

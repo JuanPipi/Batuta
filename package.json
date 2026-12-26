@@ -3,7 +3,7 @@
   "productName": "Batuta",
   "version": "0.1.0",
   "private": true,
-  "description": "Un centro de mando para dirigir varias sesiones de Claude Code a la vez.",
+  "description": "A command center for directing several Claude Code sessions at once.",
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",

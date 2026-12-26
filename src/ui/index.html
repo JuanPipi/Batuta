@@ -1,38 +1,38 @@
 <!DOCTYPE html>
-<html lang="es"><head><meta charset="utf-8">
+<html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:">
 <title>Batuta</title>
 <link rel="stylesheet" href="../../node_modules/@xterm/xterm/css/xterm.css">
 <link rel="stylesheet" href="style.css">
 </head><body>
-<div id="bar"><h2>Estado</h2><dl>
-<div><dt>Carpeta</dt><dd><button id="folder" title="Cambiar la carpeta de los próximos Claudios"></button></dd></div>
-<div><dt>Modelo</dt><dd id="model">–</dd></div><div><dt>Claudios</dt><dd id="st"></dd></div></dl>
+<div id="bar"><h2>Status</h2><dl>
+<div><dt>Folder</dt><dd><button id="folder" title="Change the folder for new Claudios"></button></dd></div>
+<div><dt>Model</dt><dd id="model">–</dd></div><div><dt>Claudios</dt><dd id="st"></dd></div></dl>
 <div id="tubes"></div><small id="resets"></small>
 <div id="srv"></div>
 <div id="pet" hidden role="img"><svg viewBox="0 0 120 92" aria-hidden="true"><g class="steam"><path d="M103 30q-6-6 0-12t0-12"/><path d="M111 34q-5-6 1-12t1-12"/><path d="M95 28q-6-5 0-10t0-10"/></g>
 <path class="arc" d="M34 42C34 10 82 10 82 42"/><path class="pot" d="M84 58l12-20 8 3-14 36z"/><path class="pot" d="M30 80C18 58 30 40 58 40s40 18 28 40q-2 4-7 4H37q-5 0-7-4z"/><path class="lid" d="M42 41q16-8 32 0"/><circle class="knob" cx="58" cy="33" r="4"/>
 <circle class="eye" cx="49" cy="59" r="3.4"/><circle class="eye" cx="67" cy="59" r="3.4"/><path class="mouth" d="M53 69q5 4 10 0"/></svg><small></small></div></div>
 <input id="pick" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden>
-<div id="work"><nav><div id="tabs" role="group" aria-label="Pestañas"></div>
-<div class="two" role="group" aria-label="Abrir"><button id="nch">+ Chat</button><button id="new">+ Código</button><button id="esp">+ Especializado</button></div>
-<button id="ht" aria-pressed="true" aria-controls="hist">Historial</button></nav>
+<div id="work"><nav><div id="tabs" role="group" aria-label="Tabs"></div>
+<div class="two" role="group" aria-label="Open"><button id="nch">+ Chat</button><button id="new">+ Code</button><button id="esp">+ Team</button></div>
+<button id="ht" aria-pressed="true" aria-controls="hist">History</button></nav>
 <div id="note" role="status" hidden></div><div id="grid"></div></div>
-<div id="hist"><h2>Historial</h2><button class="x" id="hx" aria-label="Ocultar historial">×</button>
-<input id="hq" type="search" placeholder="Buscar" aria-label="Buscar en el historial" autocomplete="off">
-<div id="hf" role="group" aria-label="Filtrar historial"><button data-t="" aria-pressed="true">Todos</button><button data-t="chat" aria-pressed="false">Chat</button><button data-t="code" aria-pressed="false">Código</button></div>
+<div id="hist"><h2>History</h2><button class="x" id="hx" aria-label="Hide history">×</button>
+<input id="hq" type="search" placeholder="Search" aria-label="Search history" autocomplete="off">
+<div id="hf" role="group" aria-label="Filter history"><button data-t="" aria-pressed="true">All</button><button data-t="chat" aria-pressed="false">Chat</button><button data-t="code" aria-pressed="false">Code</button></div>
 <div id="hl"></div></div>
-<dialog id="dlg" aria-labelledby="dt"><form id="jf"><b id="dt">Nueva tarea programada</b>
-<label>Nombre<input id="jn" required maxlength="80" autocomplete="off"></label>
-<label>¿Qué hace Claude cada vez?<textarea id="jp" required rows="4"></textarea></label>
-<label>Cuándo<select id="jt"><option value="diario">Todos los días</option><option value="semanal">Una vez por semana</option><option value="cada">Cada tantos minutos</option><option value="una">Una sola vez</option></select></label>
-<label data-w="semanal">Día<select id="jd"><option value="1">Lunes</option><option value="2">Martes</option><option value="3">Miércoles</option><option value="4">Jueves</option><option value="5">Viernes</option><option value="6">Sábado</option><option value="0">Domingo</option></select></label>
-<label data-w="diario semanal">Hora<input id="jh" type="time" value="09:00"></label>
-<label data-w="cada">Minutos<input id="jm" type="number" min="5" max="10080" value="60"></label>
-<label data-w="una">Fecha y hora<input id="jo" type="datetime-local"></label>
-<small>Corre con Batuta abierta. Lo que pida permiso se rechaza, porque nadie está para aprobarlo.</small>
+<dialog id="dlg" aria-labelledby="dt"><form id="jf"><b id="dt">New scheduled task</b>
+<label>Name<input id="jn" required maxlength="80" autocomplete="off"></label>
+<label>What should Claude do each time?<textarea id="jp" required rows="4"></textarea></label>
+<label>When<select id="jt"><option value="daily">Every day</option><option value="weekly">Once a week</option><option value="every">Every few minutes</option><option value="once">Just once</option></select></label>
+<label data-w="weekly">Day<select id="jd"><option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option><option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option><option value="0">Sunday</option></select></label>
+<label data-w="daily weekly">Time<input id="jh" type="time" value="09:00"></label>
+<label data-w="every">Minutes<input id="jm" type="number" min="5" max="10080" value="60"></label>
+<label data-w="once">Date and time<input id="jo" type="datetime-local"></label>
+<small>Runs while Batuta is open. Anything that needs permission is denied, because nobody is there to approve it.</small>
 <p id="je" class="bad" role="alert"></p>
-<div><button type="button" id="jc">Cancelar</button><button class="main">Programar</button></div></form></dialog>
+<div><button type="button" id="jc">Cancel</button><button class="main">Schedule</button></div></form></dialog>
 <script src="../../node_modules/@xterm/xterm/lib/xterm.js"></script>
 <script src="../../node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
 <script src="app.js"></script></body></html>

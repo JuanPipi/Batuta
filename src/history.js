@@ -1,4 +1,4 @@
-// Lee las conversaciones que Claude Code guarda en ~/.claude/projects. Nunca las modifica.
+// Reads the conversations Claude Code keeps in ~/.claude/projects. Never modifies them.
 const fs = require('fs'), fsp = fs.promises, path = require('path'), os = require('os');
 const root = () => path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'projects');
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -15,7 +15,7 @@ function textOf(row) {
   if (typeof c === 'string') return clean(c);
   if (!Array.isArray(c)) return '';
   const t = clean(c.filter(b => b.type === 'text').map(b => b.text).join('\n'));
-  return c.some(b => b.type === 'image') && !/\[Image/.test(t) ? `[imagen] ${t}`.trim() : t;
+  return c.some(b => b.type === 'image') && !/\[Image/.test(t) ? `[image] ${t}`.trim() : t;
 }
 
 function messages(rows) {
@@ -33,12 +33,12 @@ function summary(rows) {
   for (const r of rows) {
     if (r.type === 'ai-title' && r.aiTitle) title = r.aiTitle;
     if (!cwd && r.cwd) cwd = r.cwd;
-    if (!first && r.type === 'user') first = textOf(r).replace(/^\[imagen\] /, '');
+    if (!first && r.type === 'user') first = textOf(r).replace(/^\[image\] /, '');
   }
   return { title: title || first.split('\n')[0].slice(0, 70), cwd };
 }
 
-// Alcanza con el principio y el final: ahí están el título, la carpeta y el primer mensaje.
+// The start and the end are enough: they hold the title, the folder and the first message.
 async function edges(file, size, n = 128 * 1024) {
   if (size <= n * 2) return fsp.readFile(file, 'utf8');
   const h = await fsp.open(file);

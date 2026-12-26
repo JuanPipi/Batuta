@@ -1,4 +1,4 @@
-// Dónde está Claude Code y con qué entorno se abre.
+// Where Claude Code is and which environment it opens with.
 const fs = require('fs'), path = require('path'), os = require('os');
 
 function findClaude(custom) {
@@ -13,12 +13,12 @@ function findClaude(custom) {
   return null;
 }
 
-// Los .cmd de Windows (instalación por npm) necesitan pasar por cmd.exe.
+// Windows .cmd files (npm installs) have to go through cmd.exe.
 function command(file, args) {
   return /\.cmd$/i.test(file) ? { file: 'cmd.exe', args: ['/d', '/c', file, ...args] } : { file, args };
 }
 
-// Si Batuta se abre desde un Claude Code, sus variables internas confundirían a los nuevos.
+// If Batuta is launched from a Claude Code, its internal variables would confuse the new ones.
 function cleanEnv(env = process.env) {
   const out = {};
   for (const [k, v] of Object.entries(env)) {
