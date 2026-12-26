@@ -30,6 +30,7 @@ test('historial: ignora herramientas, meta y líneas rotas', () => {
   eq.deepEqual(H.summary(rows), { title: 'Saludo', cwd: '/x' });
 });
 test('historial: conserva el texto pegado sin la etiqueta', () => eq.equal(H.clean('<pasted_content id="1">hola</pasted_content id="1">'), 'hola'));
+test('historial: un mensaje con solo una imagen no se pierde', () => eq.deepEqual(H.messages([{ type: 'user', message: { content: [{ type: 'image' }] } }]), [{ who: 'u', text: '[imagen]' }]));
 test('entorno limpio y .cmd', () => {
   eq.deepEqual(cleanEnv({ CLAUDECODE: '1', CLAUDE_CODE_ENTRYPOINT: 'cli', CLAUDE_CODE_USE_BEDROCK: '1', PATH: 'p' }), { CLAUDE_CODE_USE_BEDROCK: '1', PATH: 'p' });
   eq.equal(command('C:/x/claude.cmd', ['-p']).file, 'cmd.exe');

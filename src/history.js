@@ -14,7 +14,8 @@ function textOf(row) {
   const c = row.message.content;
   if (typeof c === 'string') return clean(c);
   if (!Array.isArray(c)) return '';
-  return clean(c.filter(b => b.type === 'text').map(b => b.text).join('\n'));
+  const t = clean(c.filter(b => b.type === 'text').map(b => b.text).join('\n'));
+  return c.some(b => b.type === 'image') && !/\[Image/.test(t) ? `[imagen] ${t}`.trim() : t;
 }
 
 function messages(rows) {
@@ -32,7 +33,7 @@ function summary(rows) {
   for (const r of rows) {
     if (r.type === 'ai-title' && r.aiTitle) title = r.aiTitle;
     if (!cwd && r.cwd) cwd = r.cwd;
-    if (!first && r.type === 'user') first = textOf(r);
+    if (!first && r.type === 'user') first = textOf(r).replace(/^\[imagen\] /, '');
   }
   return { title: title || first.split('\n')[0].slice(0, 70), cwd };
 }

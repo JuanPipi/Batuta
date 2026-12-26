@@ -15,6 +15,7 @@ Un centro de mando para dirigir varias sesiones de Claude Code a la vez.
 - **Especializado.** Un equipo en su propia pestaña: un director con Datos, Motor y Pruebas.
 - **Programados.** Tareas cada tantos minutos, diarias, semanales o de una sola vez, con el historial y el chat de cada ejecución.
 - **Historial.** Tus conversaciones de Claude Code, con buscador. Un clic las reabre.
+- **Imágenes.** Pégalas, arrástralas o elígelas con «+ img», tanto en Chat como en Código.
 - **Estado.** Contexto del chat, uso de 5 horas y semanal, y el estado de Claude, Cloudflare y GitHub.
 
 ## Requisitos
@@ -48,9 +49,12 @@ Es opcional. Batuta lee `config.json` de su carpeta de datos: `%APPDATA%\Batuta`
   "team": [
     { "name": "Guion", "role": "Escribes el guion." },
     { "name": "Revisión", "role": "Revisas ritmo y textos." }
-  ]
+  ],
+  "pet": { "name": "Tetera" }
 }
 ```
+
+`pet` enciende una tetera en el panel Estado, con el nombre que quieras: echa vapor cuando hay trabajo y silba cuando alguien te espera. Sin esa línea, no aparece.
 
 `statuspage` sirve para páginas de estado hechas con Statuspage. `url` acepta cualquier dirección que responda bien cuando el servicio está en pie.
 

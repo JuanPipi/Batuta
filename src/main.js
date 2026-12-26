@@ -30,7 +30,7 @@ const send = (ch, ...a) => { if (win && !win.isDestroyed()) win.webContents.send
 const view = s => ({ id: s.id, kind: s.kind, name: s.name, title: s.title, cwd: s.cwd, state: s.state, ctx: s.ctx, model: s.model, team: s.team, run: s.run, first: s.first, lead: s.lead, sid: s.sid });
 const live = w => w && w.resets * 1000 > Date.now() ? w : null;
 const state = () => ({
-  sessions: [...sessions.values()].map(view), teams, star, notice, folder: config.folder, status, max: MAX_OPEN,
+  sessions: [...sessions.values()].map(view), teams, star, notice, folder: config.folder, status, max: MAX_OPEN, pet: config.pet && config.pet.name ? String(config.pet.name).slice(0, 20) : '',
   limits: { five: live(limits.five), week: live(limits.week) },
   jobs: jobs.map(j => ({ ...j, label: schedule.label(j.when), running: running.has(j.id) }))
 });
@@ -139,13 +139,17 @@ function chatEvent(s, m) {
   }
 }
 
-function talk(s, text, from) {
-  if (s.state === 'working' || !text.trim()) return false;
-  if (!s.log.length && !s.title) s.title = text.trim().split(/\s+/).slice(0, 5).join(' ');
-  s.log.push({ who: from ? 'm' : 'u', text }); s.state = 'working'; s.last = '';
+const IMAGE = /^data:(image\/(?:png|jpeg|gif|webp));base64,([A-Za-z0-9+/=]+)$/;
+const picture = d => { const m = typeof d === 'string' && d.length < 14e6 && IMAGE.exec(d); return m ? { type: m[1], data: m[2] } : null; };
+
+function talk(s, text, from, images = []) {
+  const pics = images.slice(0, 8).map(i => ({ full: picture(i.full), thumb: picture(i.thumb) && i.thumb })).filter(i => i.full);
+  if (s.state === 'working' || !(text.trim() || pics.length)) return false;
+  if (!s.log.length && !s.title) s.title = (text.trim() || 'Imagen').split(/\s+/).slice(0, 5).join(' ');
+  s.log.push({ who: from ? 'm' : 'u', text, pics: pics.map(i => i.thumb).filter(Boolean) }); s.state = 'working'; s.last = '';
   if (!s.run) { chats.add(s.sid); save('chats.json', [...chats]); }
   if (!s.child) startChat(s);
-  s.child.stdin.write(JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text }] } }) + '\n');
+  s.child.stdin.write(JSON.stringify({ type: 'user', message: { role: 'user', content: [...pics.map(i => ({ type: 'image', source: { type: 'base64', media_type: i.full.type, data: i.full.data } })), ...(text.trim() ? [{ type: 'text', text }] : [])] } }) + '\n');
   chat(s); push();
   return true;
 }
@@ -293,7 +297,18 @@ const actions = {
   input: (id, d) => { const s = sessions.get(id); if (s && typeof d === 'string') input(s, d); },
   resize: (id, c, r) => { const s = sessions.get(id); if (!s || !(c > 1 && r > 1 && c < 1000 && r < 1000)) return; s.cols = c; s.rows = r; if (s.pty) try { s.pty.resize(c, r); } catch {} },
   title: (id, t) => { const s = sessions.get(id); if (!s || s.kind !== 'code') return; const v = String(t).replace(/^[^\p{L}\p{N}]+/u, '').slice(0, 60); if (v !== s.title && !/^claude( code)?$|claude\.(exe|cmd)|^[a-z]:\\|cmd\.exe/i.test(v)) { s.title = v; const m = s.lead && teams.find(x => x.id === s.team); if (m && v) m.name = v; push(); } },
-  talk: (id, t) => { const s = sessions.get(id); return !!s && s.kind === 'chat' && talk(s, String(t)); },
+  talk: (id, t, pics) => { const s = sessions.get(id); return !!s && s.kind === 'chat' && talk(s, String(t), '', Array.isArray(pics) ? pics : []); },
+  warn: t => say(String(t).slice(0, 200)),
+  saveImage: d => { const p = picture(d); if (!p) return ''; const f = path.join(file('imagenes'), crypto.randomUUID() + '.' + p.type.slice(6)); fs.mkdirSync(file('imagenes'), { recursive: true }); fs.writeFileSync(f, Buffer.from(p.data, 'base64')); return f; },
+  // Claude Code convierte la ruta pegada de una imagen en un adjunto.
+  insert: async (id, list) => {
+    const s = sessions.get(id); if (!s || !s.pty || !Array.isArray(list)) return;
+    if (s.state !== 'idle' && s.state !== 'working') return say('Responde primero lo que ese Claudio te está preguntando.');
+    for (const f of list.slice(0, 8)) {
+      if (typeof f !== 'string' || /[\x00-\x1f\x7f]/.test(f) || !fs.existsSync(f) || !s.pty) continue;
+      s.draft = true; s.pty.write(`\x1b[200~${/\s/.test(f) ? `"${f}"` : f}\x1b[201~`); await wait(300); if (s.pty) s.pty.write(' ');
+    }
+  },
   chat: id => { const s = sessions.get(id); return s ? s.log : []; },
   stop: id => { const s = sessions.get(id); if (!s || s.kind !== 'chat') return; stopProcess(s); s.live = null; s.state = 'idle'; s.log.push({ who: 'e', text: 'Detenido.' }); chat(s); push(); },
   toCode: async id => { const s = sessions.get(id); if (!s || s.kind !== 'chat' || s.state === 'working') return; stopProcess(s); await wait(300); s.kind = 'code'; chats.delete(s.sid); save('chats.json', [...chats]); startCode(s, !!await history.find(s.sid)); },
@@ -335,6 +350,7 @@ app.whenReady().then(async () => {
   if (!fs.existsSync(config.folder)) config.folder = os.homedir();
   limits = load('limites.json', {}); jobs = load('tareas.json', []); chats = new Set(load('chats.json', []));
   fs.rmSync(file('sesiones'), { recursive: true, force: true });
+  try { for (const f of fs.readdirSync(file('imagenes'))) { const p = path.join(file('imagenes'), f); if (Date.now() - fs.statSync(p).mtimeMs > 7 * 864e5) fs.unlinkSync(p); } } catch {}
   claude = findClaude(config.claudePath);
   srv = await server.start({ byToken: t => [...sessions.values()].find(s => s.token === t), onHook, onStatus, tools, call });
   win = new BrowserWindow({ width: 1440, height: 860, minWidth: 760, minHeight: 520, backgroundColor: '#000000', title: 'Batuta', icon: path.join(__dirname, '..', 'assets', 'batuta.ico'), show: false,
