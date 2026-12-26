@@ -15,6 +15,7 @@ h2 small{font-weight:400}#bar h2,#hist h2{color:var(--ink);background:var(--bg)}
 #srv{overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
 #srv{min-height:70px}
 #pet{flex:none;margin-top:auto;text-align:center}#pet svg{display:block;width:104px;margin:0 auto 2px;overflow:visible;fill:none;stroke:var(--dim);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+#pet svg[hidden],#pet .em[hidden]{display:none}#pet .em{display:block;font:56px/1.25 "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif}#pet.hot .em{animation:hop .7s ease-in-out infinite alternate}#pet.whistle .em{animation:sh .18s linear infinite alternate}@keyframes hop{to{transform:translateY(-7px)}}
 #pet .pot{fill:var(--side)}#pet .knob,#pet .eye{fill:var(--ink);stroke:none}#pet .steam{stroke:var(--b);opacity:0}#pet .steam path{opacity:0}
 #pet.hot svg,#pet.whistle svg{stroke:var(--a)}#pet.hot .steam,#pet.whistle .steam{opacity:1}#pet[data-n="1"] .steam path:nth-child(1),#pet[data-n="2"] .steam path:nth-child(-n+2),#pet[data-n="3"] .steam path{opacity:1;animation:st 1.8s ease-in-out infinite}
 #pet .steam path:nth-child(2){animation-delay:.5s!important}#pet .steam path:nth-child(3){animation-delay:1s!important}@keyframes st{0%{transform:translateY(6px);opacity:0}50%{opacity:1}100%{transform:translateY(-6px);opacity:0}}
@@ -62,4 +63,4 @@ pre{margin:0 0 8px;padding:10px 12px;border:1px solid var(--line);border-radius:
 dialog{width:min(480px,calc(100vw - 32px));background:var(--side);color:var(--ink);border:1.5px solid var(--a);border-radius:10px;padding:20px}dialog::backdrop{background:#000b}
 dialog form,label{display:grid;gap:6px}dialog form{gap:14px}dialog form>div{display:flex;gap:8px;justify-content:flex-end}dialog p{margin:0}
 @media(max-width:1100px){#hist{position:fixed;z-index:5;top:14px;right:14px;bottom:14px;width:300px;margin:0;box-shadow:0 0 0 100vmax #000a}}
-@media(prefers-reduced-motion:reduce){#pet svg,#pet .steam path{animation:none!important}.wait{animation:none;border-style:dashed}#tubes i{transition:none}}
+@media(prefers-reduced-motion:reduce){#pet svg,#pet .em,#pet .steam path{animation:none!important}.wait{animation:none;border-style:dashed}#tubes i{transition:none}}

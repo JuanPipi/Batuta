@@ -18,7 +18,7 @@ Batuta is a desktop app that runs several Claude Code sessions side by side, let
 - **Scheduled.** Tasks every few minutes, daily, weekly or just once, with the history and chat of each run.
 - **History.** Your Claude Code conversations, with search. One click reopens them.
 - **Images.** Paste them, drag them in or pick them with “+ img”, in both Chat and Code.
-- **Status.** Chat context, 5-hour and weekly usage, and the status of Claude, Cloudflare and GitHub.
+- **Status.** Chat context, 5-hour and weekly usage, the status of Claude, Cloudflare and GitHub, and your own `/buddy` pet.
 
 ## Requirements
 
@@ -52,12 +52,11 @@ This is optional. Batuta reads `config.json` from its data folder: `%APPDATA%\Ba
   "team": [
     { "name": "Script", "role": "You write the script." },
     { "name": "Review", "role": "You review pacing and copy." }
-  ],
-  "pet": { "name": "Kettle" }
+  ]
 }
 ```
 
-`pet` turns on a kettle in the Status panel, with any name you like: it steams when there is work and whistles when someone is waiting for you. Without that line, it does not appear.
+If you have a `/buddy` pet in Claude Code, yours appears in the Status panel with its own name: it moves when there is work and shakes when someone is waiting for you. Batuta finds it in your saved conversations, so a new pet shows up after you use Claude Code with it. To choose another one, add `"pet": { "name": "Pip", "emoji": "🦊" }`; to hide it, `"pet": false`.
 
 `statuspage` is for status pages built with Statuspage. `url` accepts any address that responds successfully when the service is up. `mcp` is the name of an MCP server you already have in Claude Code: it is checked every 5 minutes with `claude mcp get`, without using the model.
 

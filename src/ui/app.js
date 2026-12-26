@@ -166,9 +166,10 @@ function side() {
 function pet(waiting, working, five) {
   const p = $('#pet'); p.hidden = !S.pet; if (!S.pet) return;
   const full = five && five.used >= 90, mood = waiting || full ? 'whistle' : working ? 'hot' : '';
-  const text = waiting ? 'you are needed' : full ? 'limit running low' : working ? 'on the boil' : 'all calm';
-  p.className = mood; p.dataset.n = mood === 'whistle' ? 3 : Math.min(3, working); p.setAttribute('aria-label', `${S.pet}: ${text}`);
-  p.querySelector('small').textContent = `${S.pet} · ${text}`;
+  const text = waiting ? 'you are needed' : full ? 'limit running low' : working ? S.pet.kettle ? 'on the boil' : 'busy' : 'all calm';
+  p.querySelector('svg').toggleAttribute('hidden', !S.pet.kettle); const em = p.querySelector('.em'); em.hidden = S.pet.kettle; em.textContent = S.pet.emoji;
+  p.className = mood; p.dataset.n = mood === 'whistle' ? 3 : Math.min(3, working); p.setAttribute('aria-label', `${S.pet.name}: ${text}`);
+  p.querySelector('small').textContent = `${S.pet.name} · ${text}`;
 }
 
 function tabs() {

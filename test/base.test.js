@@ -35,6 +35,17 @@ test('services: only a real connection counts as online', () => {
   const st = t => require('../src/services').readMcp(`x:\n  Status: ${t}\n`)[0];
   eq.deepEqual(['✔ Connected', '✘ Failed to connect', '! Needs authentication', '⏸ Not checked', 'Not connected'].map(st), ['ok', 'bad', 'warn', 'off', 'off']);
 });
+test('pet: reads the newest /buddy note, not what people type', () => {
+  const P = require('../src/pet'), note = t => ({ attachment: { type: 'hook_additional_context', content: [t] } });
+  const rows = [note('The user has a /buddy pet, a kettle named Trevor, beside the prompt.'), note('The user has a /buddy pet, an arctic fox named Pip, beside the prompt.'), { type: 'user', message: { content: 'The user has a /buddy pet, a cat named No, beside' } }];
+  eq.deepEqual(P.fromRows(rows), { kind: 'arctic fox', name: 'Pip' });
+  eq.equal(P.fromRows([rows[2]]), null);
+  eq.deepEqual(P.choose(undefined, P.fromRows(rows)), { name: 'Pip', kettle: false, emoji: '🦊' });
+  eq.deepEqual(P.choose(undefined, { kind: 'kettle', name: 'Trevor' }), { name: 'Trevor', kettle: true, emoji: '' });
+  eq.equal(P.choose(undefined, { kind: 'constructor', name: '' }).emoji, '🐾');
+  eq.equal(P.choose({ name: 'Pip', emoji: '🐙' }, null).emoji, '🐙');
+  eq.deepEqual([P.choose(false, { kind: 'cat' }), P.choose(undefined, null)], [null, null]);
+});
 test('clean environment and .cmd', () => {
   eq.deepEqual(cleanEnv({ CLAUDECODE: '1', CLAUDE_CODE_ENTRYPOINT: 'cli', CLAUDE_CODE_USE_BEDROCK: '1', PATH: 'p' }), { CLAUDE_CODE_USE_BEDROCK: '1', PATH: 'p' });
   eq.equal(command('C:/x/claude.cmd', ['-p']).file, 'cmd.exe');

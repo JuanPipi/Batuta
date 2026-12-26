@@ -3,7 +3,7 @@ const fs = require('fs'), path = require('path'), os = require('os'), crypto = r
 const { spawn } = require('child_process');
 const pty = require('node-pty');
 const { findClaude, command, cleanEnv } = require('./claude');
-const history = require('./history'), schedule = require('./schedule'), server = require('./server'), services = require('./services');
+const history = require('./history'), schedule = require('./schedule'), server = require('./server'), services = require('./services'), pet = require('./pet');
 
 const MAX_OPEN = 6, MAX_TEAMS = 3, MAX_BUSY = 6;
 if (process.env.BATUTA_DATA) app.setPath('userData', process.env.BATUTA_DATA);
@@ -16,7 +16,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 
 let win, srv, claude, config, quitting = false;
 const sessions = new Map();          // everything open: Claudios, teams and the run you are viewing
-let teams = [], star = false, limits = {}, status = [], jobs = [], chats = new Set(), notice = '';
+let teams = [], star = false, limits = {}, status = [], jobs = [], chats = new Set(), notice = '', buddy = null;
 const running = new Map();           // scheduled tasks in progress
 
 const TEAM = [
@@ -30,7 +30,7 @@ const send = (ch, ...a) => { if (win && !win.isDestroyed()) win.webContents.send
 const view = s => ({ id: s.id, kind: s.kind, name: s.name, title: s.title, cwd: s.cwd, state: s.state, ctx: s.ctx, model: s.model, team: s.team, run: s.run, first: s.first, lead: s.lead, sid: s.sid });
 const live = w => w && w.resets * 1000 > Date.now() ? w : null;
 const state = () => ({
-  sessions: [...sessions.values()].map(view), teams, star, notice, folder: config.folder, status, max: MAX_OPEN, pet: config.pet && config.pet.name ? String(config.pet.name).slice(0, 20) : '',
+  sessions: [...sessions.values()].map(view), teams, star, notice, folder: config.folder, status, max: MAX_OPEN, pet: pet.choose(config.pet, buddy),
   limits: { five: live(limits.five), week: live(limits.week) },
   jobs: jobs.map(j => ({ ...j, label: schedule.label(j.when), running: running.has(j.id) }))
 });
@@ -347,6 +347,7 @@ async function poll() {
   if (polling) return; polling = true;
   const list = (config.services || services.DEFAULTS).slice(0, 8);
   status = list.map(s => status.find(o => o.name === s.name) || { name: s.name, state: 'off', text: 'checking…' }); push();
+  if (config.pet !== false) history.buddy().then(b => { if (b) { buddy = b; push(); } }, () => {});
   try { await Promise.all(list.map(async (s, i) => { status[i] = await services.check(s, claude); push(); })); } finally { polling = false; }
 }
 

@@ -1,5 +1,5 @@
 // Reads the conversations Claude Code keeps in ~/.claude/projects. Never modifies them.
-const fs = require('fs'), fsp = fs.promises, path = require('path'), os = require('os');
+const fs = require('fs'), fsp = fs.promises, path = require('path'), os = require('os'), pet = require('./pet');
 const root = () => path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'projects');
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -94,4 +94,13 @@ async function read(id) {
   return f ? messages(parse(await fsp.readFile(f.file, 'utf8'))) : [];
 }
 
-module.exports = { list, find, read, parse, messages, summary, clean };
+// Looks for the /buddy note in recent conversations, newest first.
+async function buddy() {
+  for (const f of (await files()).slice(0, 40)) {
+    const p = pet.fromRows(parse(await edges(f.file, f.size).catch(() => '')));
+    if (p) return p;
+  }
+  return null;
+}
+
+module.exports = { list, buddy, find, read, parse, messages, summary, clean };
