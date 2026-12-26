@@ -51,7 +51,18 @@ test('models: only known ones reach the command line', () => {
   eq.deepEqual([M.args('opus'), M.args(''), M.args('x & calc'), M.args(undefined)], [['--model', 'opus'], [], [], []]);
   eq.deepEqual(['Opus 5.6', 'claude-haiku-5-5', 'other', null].map(M.family), ['opus', 'haiku', '', '']);
 });
+test('store: a broken file is copied, never lost', () => {
+  const fs = require('node:fs'), path = require('node:path'), { read, write } = require('../src/store');
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'batuta-')), f = path.join(dir, 'config.json'), bad = [];
+  const get = d => read(f, d, (_, copy) => bad.push(copy));
+  eq.deepEqual(get({}), {}); eq.equal(bad.length, 0);
+  fs.writeFileSync(f, '\ufeff{"team":[1]}'); eq.deepEqual(get({}), { team: [1] });
+  eq.deepEqual(get([]), []); eq.equal(bad.length, 1);
+  fs.writeFileSync(f, '{"team":[1],}'); eq.deepEqual(get({}), {}); eq.equal(fs.readFileSync(bad[1], 'utf8'), '{"team":[1],}');
+  eq.ok(write(f, { a: 1 })); eq.deepEqual(get({}), { a: 1 });
+  fs.rmSync(dir, { recursive: true });
+});
 test('clean environment and .cmd', () => {
   eq.deepEqual(cleanEnv({ CLAUDECODE: '1', CLAUDE_CODE_ENTRYPOINT: 'cli', CLAUDE_CODE_USE_BEDROCK: '1', PATH: 'p' }), { CLAUDE_CODE_USE_BEDROCK: '1', PATH: 'p' });
-  eq.equal(command('C:/x/claude.cmd', ['-p']).file, 'cmd.exe');
+  eq.equal(command('C:/x/claude.cmd', ['-p']).file, require('node:path').join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'cmd.exe'));
 });

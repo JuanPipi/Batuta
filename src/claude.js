@@ -13,9 +13,9 @@ function findClaude(custom) {
   return null;
 }
 
-// Windows .cmd files (npm installs) have to go through cmd.exe.
+// Windows .cmd files (npm installs) have to go through cmd.exe. The full path avoids one planted in the project.
 function command(file, args) {
-  return /\.cmd$/i.test(file) ? { file: 'cmd.exe', args: ['/d', '/c', file, ...args] } : { file, args };
+  return /\.cmd$/i.test(file) ? { file: path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'cmd.exe'), args: ['/d', '/c', file, ...args] } : { file, args };
 }
 
 // If Batuta is launched from a Claude Code, its internal variables would confuse the new ones.

@@ -1,7 +1,7 @@
 {
   "name": "batuta-claude",
   "productName": "Batuta",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "A command center for directing several Claude Code sessions at once.",
   "main": "src/main.js",

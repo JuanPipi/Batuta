@@ -3,15 +3,22 @@ const fs = require('fs'), path = require('path'), os = require('os'), crypto = r
 const { spawn } = require('child_process');
 const pty = require('node-pty');
 const { findClaude, command, cleanEnv } = require('./claude');
-const history = require('./history'), schedule = require('./schedule'), server = require('./server'), services = require('./services'), pet = require('./pet'), models = require('./models');
+const history = require('./history'), schedule = require('./schedule'), server = require('./server'), services = require('./services'), pet = require('./pet'), store = require('./store'), models = require('./models');
 
 const MAX_OPEN = 6, MAX_TEAMS = 3, MAX_BUSY = 6;
 if (process.env.BATUTA_DATA) app.setPath('userData', process.env.BATUTA_DATA);
 if (!app.requestSingleInstanceLock()) app.quit();
 
 const file = n => path.join(app.getPath('userData'), n);
-const load = (n, d) => { try { return JSON.parse(fs.readFileSync(file(n), 'utf8')); } catch { return d; } };
-const save = (n, v) => { fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.writeFileSync(file(n) + '.tmp', JSON.stringify(v, null, 2)); fs.renameSync(file(n) + '.tmp', file(n)); };
+const load = (n, d) => store.read(file(n), d, (f, copy) => broken.push(path.basename(f) + (copy ? ` (copy saved as ${path.basename(copy)})` : ' (it will not be changed until you fix it and restart)')));
+const save = (n, v) => store.write(file(n), v);
+// Changes only what the app set, so edits made to the file by hand while Batuta is open are kept.
+const saveConfig = patch => { Object.assign(config, patch); save('config.json', { ...load('config.json', config), ...patch }); warnBroken(); };
+const broken = [];
+function warnBroken() {
+  if (!broken.length || !win) return;
+  dialog.showMessageBox(win, { type: 'warning', title: 'Batuta', message: 'Batuta could not read some of its files', detail: broken.splice(0).join('\n') + '\n\nThey may contain a typo, such as an extra comma. Batuta is using default values instead.' }).catch(() => {});
+}
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
 let win, srv, claude, config, quitting = false;
@@ -57,7 +64,7 @@ function sessionFiles(s) {
   const settings = path.join(dir, s.id + '.settings.json'), mcp = path.join(dir, s.id + '.mcp.json');
   fs.writeFileSync(settings, JSON.stringify({
     statusLine: { type: 'command', command: post('status') },
-    hooks: Object.fromEntries(['SessionStart', 'UserPromptSubmit', 'PermissionRequest', 'PostToolUse', 'Stop'].map(h => [h, hook]))
+    hooks: Object.fromEntries(['SessionStart', 'UserPromptSubmit', 'PermissionRequest', 'PostToolUse', 'Stop', 'StopFailure'].map(h => [h, hook]))
   }), { mode: 0o600 });
   fs.writeFileSync(mcp, JSON.stringify({ mcpServers: { batuta: { type: 'http', url: base + '/mcp', headers: { Authorization: 'Bearer ' + s.token } } } }), { mode: 0o600 });
   return { settings, mcp };
@@ -89,10 +96,15 @@ function stopProcess(s) {
 
 // Closes Claude Code and opens it again with the same conversation, for changes that only apply at startup.
 async function restart(s) {
-  stopProcess(s); s.state = 'starting'; s.model = ''; push(); await wait(300);
-  const resume = !!await history.find(s.sid);
-  if (!sessions.has(s.id) || s.pty) return;
-  send('data', s.id, '\x1bc'); startCode(s, resume);
+  stopProcess(s); s.model = '';
+  if (await settle(s)) { send('data', s.id, '\x1bc'); startCode(s, s.resume); }
+}
+
+// Marks the session as starting before any wait, so a second click cannot open the same conversation twice.
+async function settle(s) {
+  s.state = 'starting'; push(); await wait(300);
+  s.resume = !!await history.find(s.sid);
+  return !quitting && sessions.has(s.id) && !s.pty;
 }
 
 function input(s, data) {
@@ -108,8 +120,10 @@ function input(s, data) {
 }
 
 /* ---------- Chat mode: Claude Code without tools ---------- */
+// Without a terminal Claude Code does not ask whether you trust the folder, so its settings and hooks are not loaded.
+const UNTRUSTED = ['--setting-sources', 'user'];
 function startChat(s) {
-  const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--tools', '', '--strict-mcp-config', ...models.args(s.pick), s.saved ? '--resume' : '--session-id', s.sid];
+  const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--tools', '', '--strict-mcp-config', ...UNTRUSTED, ...models.args(s.pick), s.saved ? '--resume' : '--session-id', s.sid];
   const c = command(claude, args);
   const p = s.child = spawn(c.file, c.args, { cwd: s.cwd, env: cleanEnv(), windowsHide: true });
   let buf = '', err = '';
@@ -171,6 +185,8 @@ function onHook(s, h) {
   else if (e === 'PermissionRequest') s.state = 'waiting';
   else if (e === 'PostToolUse') { if (s.state === 'waiting') s.state = 'working'; }
   else if (e === 'Stop') { s.state = 'idle'; s.last = h.last_assistant_message || ''; s.done = Date.now(); }
+  // An API error ends the turn without a Stop.
+  else if (e === 'StopFailure') { s.state = 'idle'; s.last = `(stopped by an error: ${String(h.last_assistant_message || h.error_details || h.error || 'unknown').slice(0, 600)})`; s.done = Date.now(); }
   push();
 }
 function onStatus(s, d) {
@@ -256,7 +272,7 @@ function runJob(j) {
   if (running.has(j.id)) return;
   const at = Date.now(), id = crypto.randomUUID();
   // With nobody watching, anything that needs permission is denied instead of left waiting.
-  const c = command(claude, ['-p', '--output-format', 'json', '--session-id', id, '--permission-prompts', 'none', ...models.args(j.model)]);
+  const c = command(claude, ['-p', '--output-format', 'json', '--session-id', id, '--permission-prompts', 'none', ...UNTRUSTED, ...models.args(j.model)]);
   const p = spawn(c.file, c.args, { cwd: fs.existsSync(j.cwd) ? j.cwd : config.folder, env: cleanEnv(), windowsHide: true });
   running.set(j.id, p); push();
   let out = '', err = '', over = false;
@@ -321,16 +337,17 @@ const actions = {
   },
   chat: id => { const s = sessions.get(id); return s ? s.log : []; },
   stop: id => { const s = sessions.get(id); if (!s || s.kind !== 'chat') return; stopProcess(s); s.live = null; s.state = 'idle'; s.log.push({ who: 'e', text: 'Stopped.' }); chat(s); push(); },
-  toCode: async id => { const s = sessions.get(id); if (!s || s.kind !== 'chat' || s.state === 'working') return; stopProcess(s); await wait(300); s.kind = 'code'; chats.delete(s.sid); save('chats.json', [...chats]); startCode(s, !!await history.find(s.sid)); },
-  reopen: async id => { const s = sessions.get(id); if (s && s.kind === 'code' && !s.pty) startCode(s, !!await history.find(s.sid)); },
+  toCode: async id => { const s = sessions.get(id); if (!s || s.kind !== 'chat' || s.state !== 'idle') return; stopProcess(s); s.kind = 'code'; chats.delete(s.sid); save('chats.json', [...chats]); if (await settle(s)) startCode(s, s.resume); },
+  reopen: async id => { const s = sessions.get(id); if (s && s.kind === 'code' && s.state === 'closed' && await settle(s)) startCode(s, s.resume); },
   star: () => { star = !star && loose().length > 2; push(); },
   history: async (q, f) => {
     const mine = new Set(jobs.flatMap(j => j.runs.map(r => r.id))), open = new Set([...sessions.values()].map(s => s.sid));
     return (await history.list(String(q || ''))).filter(h => !mine.has(h.id)).map(h => ({ ...h, chat: chats.has(h.id), open: open.has(h.id) })).filter(h => f === 'chat' ? h.chat : f === 'code' ? !h.chat : true).slice(0, 150);
   },
   recall: async sid => {
+    const h = (await history.list()).find(h => h.id === sid);
     const was = [...sessions.values()].find(s => s.sid === sid); if (was) return was.id;
-    const h = (await history.list()).find(h => h.id === sid); if (!h || !room()) return null;
+    if (!h || !room()) return null;
     const isChat = chats.has(sid), s = create({ sid, kind: isChat ? 'chat' : 'code', name: freeName(), title: h.title, cwd: h.cwd || config.folder });
     if (isChat) { s.log = await history.read(sid); s.saved = true; s.state = 'idle'; push(); } else startCode(s, true);
     return s.id;
@@ -353,7 +370,7 @@ const actions = {
     return actions.setFolder(id, r.filePaths[0]);
   },
   setFolder: async (id, dir) => {
-    config.folder = dir; save('config.json', config); push();
+    saveConfig({ folder: dir }); push();
     const s = sessions.get(id); let moved = false;
     if (s && !s.team && !s.run && s.cwd !== dir && s.state === 'idle' && !s.draft) {
       if (s.kind === 'chat') { if (!s.log.length) { s.cwd = dir; moved = true; } }
@@ -364,7 +381,7 @@ const actions = {
   // Without an id it is the model for new Claudios.
   model: async (id, m) => {
     const pick = models.valid(m);
-    if (!id) { config.model = pick; save('config.json', config); return push(); }
+    if (!id) { saveConfig({ model: pick }); return push(); }
     const s = sessions.get(id); if (!s || s.pick === pick) return;
     if (s.state !== 'idle' && s.state !== 'closed') { push(); return say(`${s.name} is ${WORD[s.state]}. Change its model when it is free.`); }
     if (s.draft) { push(); return say(`Send or clear what you are typing in ${s.name} before changing its model.`); }
@@ -410,6 +427,7 @@ app.whenReady().then(async () => {
   win.once('ready-to-show', () => { win.maximize(); win.show(); });
   if (claude) startCode(create({ first: true }));
   await win.loadFile(path.join(__dirname, 'ui', 'index.html'));
+  warnBroken();
   poll(); setInterval(poll, 60000);
   if (claude) { tick(); setInterval(tick, 15000); }
 });

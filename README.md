@@ -44,7 +44,7 @@ npm start
 
 ## Configure
 
-This is optional. Batuta reads `config.json` from its data folder: `%APPDATA%\Batuta` on Windows, `~/Library/Application Support/Batuta` on macOS and `~/.config/Batuta` on Linux.
+This is optional. Restart Batuta after editing the file; if it has a typo, Batuta warns you and keeps a copy. Batuta reads `config.json` from its data folder: `%APPDATA%\Batuta` on Windows, `~/Library/Application Support/Batuta` on macOS and `~/.config/Batuta` on Linux.
 
 ```json
 {
@@ -67,12 +67,17 @@ If you have a `/buddy` pet in Claude Code, yours appears in the Status panel wit
 
 `statuspage` is for status pages built with Statuspage. `url` accepts any address that responds successfully when the service is up. `mcp` is the name of an MCP server you already have in Claude Code: it is checked every 5 minutes with `claude mcp get`, without using the model.
 
+## Skill
+
+[`skill/batuta/SKILL.md`](skill/batuta/SKILL.md) teaches Claude Code to direct: how to split the job, brief each session and check what comes back. To use it, copy the `skill/batuta` folder to `~/.claude/skills`. Then ask, for example: *Use Batuta to audit this project: one agent for security, one for reliability, one for the README. Read only.*
+
 ## Before you use it
 
-- **It uses your limit.** Every working session consumes your plan. Batuta does not let you assign or schedule work if six are already running.
+- **It uses your limit.** Every working session consumes your plan. With six already working, the director and Tutti cannot hand out more, and scheduled tasks wait. Messages you type and **Run now** are not limited.
 - **It respects your permissions.** Each Code session uses your Claude Code settings. The director can only write to a free session, so it never accepts a permission for you.
-- **Scheduled tasks run on their own.** Only while Batuta is open, and anything that needs permission is denied.
-- **Everything stays on your computer.** Batuta has no server of its own and collects no data. It only checks the status pages; Claude Code does the rest.
+- **Scheduled tasks run on their own.** Only while Batuta is open, and anything that needs permission is denied. A task more than 5 minutes late is skipped, and each run stops after 20 minutes.
+- **Chat and scheduled tasks ignore the project's own Claude Code settings,** hooks included, because Claude Code cannot ask there whether you trust the folder. Your personal settings still apply. Code sessions do ask.
+- **Batuta collects no data.** It has no server of its own and only contacts the services in the Status panel. Your messages, your images and the files Claude reads go to Anthropic, or to the provider you set up, through Claude Code.
 
 ## Test
 
