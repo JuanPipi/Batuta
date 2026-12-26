@@ -23,12 +23,15 @@ Batuta is a desktop app that runs several Claude Code sessions side by side, let
 ## Requirements
 
 - [Claude Code](https://claude.com/claude-code) installed and signed in. It works with your subscription.
-- Node.js 22.12 or newer.
 - `curl`, which already comes with Windows 10 and 11, macOS and most Linux distributions.
 
 Tested on Windows 11. It should work on macOS and Linux, but that has not been tested yet.
 
 ## Install
+
+**Windows:** download `Batuta-Setup` from the [latest release](https://github.com/JuanPipi/Batuta/releases/latest) and open it. The installer is not signed, so Windows may show a SmartScreen warning: choose **More info**, then **Run anyway**. Updates are manual: install the newer version over the old one.
+
+**From source,** on any system, with Node.js 22.12 or newer:
 
 ```
 git clone https://github.com/JuanPipi/Batuta.git
@@ -70,6 +73,8 @@ If you have a `/buddy` pet in Claude Code, yours appears in the Status panel wit
 ## Test
 
 `npm test` runs the quick tests. `npx electron test/e2e.js`, `npx electron test/e2e-direct.js` and `npx electron test/e2e-images.js` use Claude for real and consume a little of your limit.
+
+To build the Windows installer, run `npm run dist`. It ends up in `dist`.
 
 ## License
 

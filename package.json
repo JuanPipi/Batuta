@@ -7,7 +7,8 @@
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node --test test/base.test.js"
+    "test": "node --test test/base.test.js",
+    "dist": "electron-builder --win --publish never"
   },
   "license": "MIT",
   "author": "JuanPipi",
@@ -17,7 +18,8 @@
     "node-pty": "1.1.0"
   },
   "devDependencies": {
-    "electron": "45.8.2"
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
   },
   "engines": {
     "node": ">=22.12"
@@ -25,5 +27,35 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/JuanPipi/Batuta.git"
+  },
+  "build": {
+    "appId": "io.github.juanpipi.batuta",
+    "productName": "Batuta",
+    "files": [
+      "src/**",
+      "assets/batuta.ico",
+      "package.json",
+      "LICENSE"
+    ],
+    "asarUnpack": [
+      "node_modules/node-pty/**"
+    ],
+    "npmRebuild": false,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/batuta.ico"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "Batuta-Setup-${version}.${ext}"
+    }
   }
 }
