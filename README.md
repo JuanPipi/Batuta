@@ -44,7 +44,8 @@ Es opcional. Batuta lee `config.json` de su carpeta de datos: `%APPDATA%\Batuta`
   "folder": "C:\\proyectos",
   "services": [
     { "name": "Claude", "statuspage": "https://status.claude.com" },
-    { "name": "Mi servidor", "url": "https://ejemplo.com/salud" }
+    { "name": "Mi servidor", "url": "https://ejemplo.com/salud" },
+    { "name": "Mi MCP", "mcp": "nombre-del-servidor" }
   ],
   "team": [
     { "name": "Guion", "role": "Escribes el guion." },
@@ -56,7 +57,7 @@ Es opcional. Batuta lee `config.json` de su carpeta de datos: `%APPDATA%\Batuta`
 
 `pet` enciende una tetera en el panel Estado, con el nombre que quieras: echa vapor cuando hay trabajo y silba cuando alguien te espera. Sin esa línea, no aparece.
 
-`statuspage` sirve para páginas de estado hechas con Statuspage. `url` acepta cualquier dirección que responda bien cuando el servicio está en pie.
+`statuspage` sirve para páginas de estado hechas con Statuspage. `url` acepta cualquier dirección que responda bien cuando el servicio está en pie. `mcp` es el nombre de un servidor MCP que ya tengas en Claude Code: se revisa cada 5 minutos con `claude mcp get`, sin usar el modelo.
 
 ## Antes de usarlo
 

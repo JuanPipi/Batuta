@@ -342,7 +342,13 @@ const actions = {
 };
 for (const [n, f] of Object.entries(actions)) ipcMain.handle(n, (e, ...a) => { if (win && e.senderFrame === win.webContents.mainFrame) return f(...a); });
 
-async function poll() { status = await Promise.all((config.services || services.DEFAULTS).slice(0, 8).map(services.check)); push(); }
+let polling = false;
+async function poll() {
+  if (polling) return; polling = true;
+  const list = (config.services || services.DEFAULTS).slice(0, 8);
+  status = list.map(s => status.find(o => o.name === s.name) || { name: s.name, state: 'off', text: 'consultando…' }); push();
+  try { await Promise.all(list.map(async (s, i) => { status[i] = await services.check(s, claude); push(); })); } finally { polling = false; }
+}
 
 app.whenReady().then(async () => {
   Menu.setApplicationMenu(null);

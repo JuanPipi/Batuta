@@ -31,6 +31,10 @@ test('historial: ignora herramientas, meta y líneas rotas', () => {
 });
 test('historial: conserva el texto pegado sin la etiqueta', () => eq.equal(H.clean('<pasted_content id="1">hola</pasted_content id="1">'), 'hola'));
 test('historial: un mensaje con solo una imagen no se pierde', () => eq.deepEqual(H.messages([{ type: 'user', message: { content: [{ type: 'image' }] } }]), [{ who: 'u', text: '[imagen]' }]));
+test('servicios: solo una conexión real cuenta como en línea', () => {
+  const st = t => require('../src/services').readMcp(`x:\n  Status: ${t}\n`)[0];
+  eq.deepEqual(['✔ Connected', '✘ Failed to connect', '! Needs authentication', '⏸ Not checked', 'Not connected'].map(st), ['ok', 'bad', 'warn', 'off', 'off']);
+});
 test('entorno limpio y .cmd', () => {
   eq.deepEqual(cleanEnv({ CLAUDECODE: '1', CLAUDE_CODE_ENTRYPOINT: 'cli', CLAUDE_CODE_USE_BEDROCK: '1', PATH: 'p' }), { CLAUDE_CODE_USE_BEDROCK: '1', PATH: 'p' });
   eq.equal(command('C:/x/claude.cmd', ['-p']).file, 'cmd.exe');
