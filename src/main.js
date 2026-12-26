@@ -3,7 +3,7 @@ const fs = require('fs'), path = require('path'), os = require('os'), crypto = r
 const { spawn } = require('child_process');
 const pty = require('node-pty');
 const { findClaude, command, cleanEnv } = require('./claude');
-const history = require('./history'), schedule = require('./schedule'), server = require('./server'), services = require('./services'), pet = require('./pet');
+const history = require('./history'), schedule = require('./schedule'), server = require('./server'), services = require('./services'), pet = require('./pet'), models = require('./models');
 
 const MAX_OPEN = 6, MAX_TEAMS = 3, MAX_BUSY = 6;
 if (process.env.BATUTA_DATA) app.setPath('userData', process.env.BATUTA_DATA);
@@ -27,10 +27,10 @@ const TEAM = [
 
 /* ---------- state sent to the window ---------- */
 const send = (ch, ...a) => { if (win && !win.isDestroyed()) win.webContents.send(ch, ...a); };
-const view = s => ({ id: s.id, kind: s.kind, name: s.name, title: s.title, cwd: s.cwd, state: s.state, ctx: s.ctx, model: s.model, team: s.team, run: s.run, first: s.first, lead: s.lead, sid: s.sid });
+const view = s => ({ id: s.id, kind: s.kind, name: s.name, title: s.title, cwd: s.cwd, state: s.state, ctx: s.ctx, model: s.model, pick: s.pick, team: s.team, run: s.run, first: s.first, lead: s.lead, sid: s.sid });
 const live = w => w && w.resets * 1000 > Date.now() ? w : null;
 const state = () => ({
-  sessions: [...sessions.values()].map(view), teams, star, notice, folder: config.folder, status, max: MAX_OPEN, pet: pet.choose(config.pet, buddy),
+  sessions: [...sessions.values()].map(view), teams, star, notice, folder: config.folder, models: models.MODELS, model: models.valid(config.model), status, max: MAX_OPEN, pet: pet.choose(config.pet, buddy),
   limits: { five: live(limits.five), week: live(limits.week) },
   jobs: jobs.map(j => ({ ...j, label: schedule.label(j.when), running: running.has(j.id) }))
 });
@@ -43,7 +43,7 @@ const loose = () => [...sessions.values()].filter(s => !s.team && !s.run);
 const busy = () => [...sessions.values()].filter(s => s.state === 'working' || s.state === 'waiting').length + running.size;
 
 function create(o) {
-  const s = { id: crypto.randomUUID(), sid: o.sid || crypto.randomUUID(), kind: 'code', name: 'Claudio', title: '', cwd: config.folder, state: 'starting', ctx: null, model: '', token: crypto.randomBytes(24).toString('hex'), log: [], cols: 80, rows: 24, last: '', ...o };
+  const s = { id: crypto.randomUUID(), sid: o.sid || crypto.randomUUID(), kind: 'code', name: 'Claudio', title: '', cwd: config.folder, state: 'starting', ctx: null, model: '', pick: models.valid(config.model), token: crypto.randomBytes(24).toString('hex'), log: [], cols: 80, rows: 24, last: '', ...o };
   if (!fs.existsSync(s.cwd)) s.cwd = config.folder;
   sessions.set(s.id, s);
   return s;
@@ -65,7 +65,7 @@ function sessionFiles(s) {
 
 function startCode(s, resume) {
   const f = sessionFiles(s);
-  const args = [resume ? '--resume' : '--session-id', s.sid, '--settings', f.settings, '--mcp-config', f.mcp];
+  const args = [resume ? '--resume' : '--session-id', s.sid, '--settings', f.settings, '--mcp-config', f.mcp, ...models.args(s.pick)];
   if (s.role) args.push('--append-system-prompt', s.role);
   if (s.first || s.lead) args.push('--allowedTools', 'mcp__batuta__list_claudios,mcp__batuta__assign,mcp__batuta__wait_for_replies');
   const c = command(claude, args);
@@ -87,6 +87,14 @@ function stopProcess(s) {
   const c = s.child; s.child = null; if (c) try { c.kill(); } catch {}
 }
 
+// Closes Claude Code and opens it again with the same conversation, for changes that only apply at startup.
+async function restart(s) {
+  stopProcess(s); s.state = 'starting'; s.model = ''; push(); await wait(300);
+  const resume = !!await history.find(s.sid);
+  if (!sessions.has(s.id) || s.pty) return;
+  send('data', s.id, '\x1bc'); startCode(s, resume);
+}
+
 function input(s, data) {
   if (!s.pty) return;
   if (data === '\r') s.draft = false;
@@ -101,7 +109,7 @@ function input(s, data) {
 
 /* ---------- Chat mode: Claude Code without tools ---------- */
 function startChat(s) {
-  const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--tools', '', '--strict-mcp-config', s.saved ? '--resume' : '--session-id', s.sid];
+  const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--tools', '', '--strict-mcp-config', ...models.args(s.pick), s.saved ? '--resume' : '--session-id', s.sid];
   const c = command(claude, args);
   const p = s.child = spawn(c.file, c.args, { cwd: s.cwd, env: cleanEnv(), windowsHide: true });
   let buf = '', err = '';
@@ -168,7 +176,7 @@ function onHook(s, h) {
 function onStatus(s, d) {
   const r = d.rate_limits || {}, w = x => x && x.used_percentage != null && { used: x.used_percentage, resets: x.resets_at };
   if (d.context_window && d.context_window.used_percentage != null) s.ctx = d.context_window.used_percentage;
-  if (d.model) s.model = d.model.display_name;
+  if (d.model) { s.model = d.model.display_name; if (s.pick) s.pick = models.family(s.model) || s.pick; } // follows /model
   setLimits(w(r.five_hour), w(r.seven_day)); push();
 }
 function setLimits(five, week) {
@@ -194,6 +202,16 @@ const tools = s => [...(s.first || s.lead ? LEAD : []), ...PLAN];
 const crew = s => s.lead ? [...sessions.values()].filter(x => x.team === s.team && x !== s) : s.first && star ? loose().filter(x => x !== s) : [];
 const WORD = { starting: 'starting', idle: 'free', working: 'working', waiting: 'waiting for the user to approve something', closed: 'closed' };
 
+const plain = t => String(t || '').replace(/[\x00-\x08\x0b-\x1f\x7f]/g, ' ').trim();
+// Only to a free session: a stray Enter could accept a permission on the user's behalf.
+const blocked = x => x.state !== 'idle' ? `${x.name} is ${WORD[x.state]}.` : x.draft ? `The user is typing in ${x.name}.` : busy() >= MAX_BUSY ? `${MAX_BUSY} are already working.` : '';
+async function deliver(x, text, from = '') {
+  if (x.kind === 'chat') return talk(x, text, from);
+  x.state = 'working'; x.last = ''; push();
+  x.pty.write(`\x1b[200~${from ? `★ Task from ${from}: ` : ''}${text}\x1b[201~`); await wait(250);
+  if (x.pty) x.pty.write('\r');
+}
+
 async function call(s, name, a) {
   if (name === 'schedule_task') { const j = addJob({ name: a.name, prompt: a.prompt, cwd: a.folder, when: a.when }); return `Scheduled: ${j.name}. ${schedule.label(j.when)}. Next run: ${new Date(j.next).toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short' })}. It only runs while Batuta is open, and it cannot ask for permissions.`; }
   if (name === 'list_tasks') return jobs.map(j => `${j.name}: ${schedule.label(j.when)}${j.off ? ' (paused)' : ''}`).join('\n') || 'There are no tasks.';
@@ -202,18 +220,10 @@ async function call(s, name, a) {
   const team = crew(s), who = n => { const x = team.find(x => x.name.toLowerCase() === String(n).toLowerCase()); if (!x) throw Error(`There is no Claudio named "${n}".`); return x; };
   if (name === 'list_claudios') return team.map(x => `${x.name}: ${WORD[x.state]}, ${x.kind === 'chat' ? 'chat mode (no files)' : 'code mode in ' + x.cwd}`).join('\n') || 'There are no other Claudios open.';
   if (name === 'assign') {
-    const x = who(a.claudio), text = String(a.task || '').replace(/[\x00-\x08\x0b-\x1f\x7f]/g, ' ').trim();
+    const x = who(a.claudio), text = plain(a.task);
     if (!text) throw Error('The task is empty.');
-    // Only to a free session: a stray Enter could accept a permission on the user's behalf.
-    if (x.state !== 'idle') throw Error(`${x.name} is ${WORD[x.state]}. Try again later.`);
-    if (x.draft) throw Error(`The user is typing in ${x.name}. Try again later.`);
-    if (busy() >= MAX_BUSY) throw Error(`${MAX_BUSY} are already working. Wait for one to finish.`);
-    if (x.kind === 'chat') talk(x, text, s.name);
-    else {
-      x.state = 'working'; x.last = ''; push();
-      x.pty.write(`\x1b[200~★ Task from ${s.name}: ${text}\x1b[201~`); await wait(250);
-      if (x.pty) x.pty.write('\r');
-    }
+    const why = blocked(x); if (why) throw Error(why + ' Try again later.');
+    await deliver(x, text, s.name);
     return `Assigned to ${x.name}.`;
   }
   if (name === 'wait_for_replies') {
@@ -232,11 +242,11 @@ async function call(s, name, a) {
 
 /* ---------- scheduled tasks ---------- */
 const saveJobs = () => { save('jobs.json', jobs); push(); };
-function addJob({ name, prompt, cwd, when }) {
+function addJob({ name, prompt, cwd, when, model }) {
   const bad = schedule.check(when); if (bad) throw Error(bad);
   if (!String(name || '').trim() || !String(prompt || '').trim()) throw Error('The name or the prompt is missing.');
   if (cwd && !fs.existsSync(cwd)) throw Error('That folder does not exist.');
-  const j = { id: crypto.randomUUID(), name: String(name).trim().slice(0, 80), prompt: String(prompt).trim(), cwd: cwd || config.folder, when, off: false, next: schedule.next(when, Date.now()), runs: [] };
+  const j = { id: crypto.randomUUID(), name: String(name).trim().slice(0, 80), prompt: String(prompt).trim(), cwd: cwd || config.folder, model: models.valid(model), when, off: false, next: schedule.next(when, Date.now()), runs: [] };
   if (!j.next) throw Error('That date has already passed.');
   jobs.push(j); saveJobs(); return j;
 }
@@ -246,7 +256,7 @@ function runJob(j) {
   if (running.has(j.id)) return;
   const at = Date.now(), id = crypto.randomUUID();
   // With nobody watching, anything that needs permission is denied instead of left waiting.
-  const c = command(claude, ['-p', '--output-format', 'json', '--session-id', id, '--permission-prompts', 'none']);
+  const c = command(claude, ['-p', '--output-format', 'json', '--session-id', id, '--permission-prompts', 'none', ...models.args(j.model)]);
   const p = spawn(c.file, c.args, { cwd: fs.existsSync(j.cwd) ? j.cwd : config.folder, env: cleanEnv(), windowsHide: true });
   running.set(j.id, p); push();
   let out = '', err = '', over = false;
@@ -289,7 +299,7 @@ const actions = {
     teams.push({ id, name: 'Team' });
     const lead = create({ name: 'Director', team: id, lead: true, role: `You direct a team in Batuta: ${names}. When the user describes a problem, hand out separate parts with the assign tool, wait with wait_for_replies, review what they deliver and give a single summary. Do not merge large changes without asking.` });
     startCode(lead);
-    for (const t of crewDef) startCode(create({ name: t.name, team: id, role: `You are ${t.name}, part of a team in Batuta. ${t.role} Do only your part and finish with a short summary of what you found or changed.` }));
+    for (const t of crewDef) startCode(create({ name: t.name, team: id, pick: models.valid(t.model) || models.valid(config.model), role: `You are ${t.name}, part of a team in Batuta. ${t.role} Do only your part and finish with a short summary of what you found or changed.` }));
     return id;
   },
   closeTeam: id => { for (const s of [...sessions.values()]) if (s.team === id) { stopProcess(s); sessions.delete(s.id); } teams = teams.filter(t => t.id !== id); push(); },
@@ -332,15 +342,48 @@ const actions = {
   run: async (jid, rid) => {
     for (const s of [...sessions.values()]) if (s.run) { stopProcess(s); sessions.delete(s.id); }
     const j = jobs.find(j => j.id === jid), r = j && j.runs.find(r => r.id === rid); push(); if (!r) return null;
-    const s = create({ sid: rid, kind: 'chat', run: true, name: j.name, cwd: j.cwd, state: 'idle', saved: true, log: await history.read(rid) });
+    const s = create({ sid: rid, kind: 'chat', run: true, name: j.name, cwd: j.cwd, pick: models.valid(j.model), state: 'idle', saved: true, log: await history.read(rid) });
     if (r.error) s.log.push({ who: 'e', text: r.error });
     if (r.state === 'denied') s.log.push({ who: 'e', text: 'Some actions needed permission and were denied, because this ran unattended.' });
     push(); return s.id;
   },
-  folder: async () => { const r = await dialog.showOpenDialog(win, { properties: ['openDirectory'], defaultPath: config.folder }); if (!r.canceled) { config.folder = r.filePaths[0]; save('config.json', config); push(); } },
+  // The folder is for new Claudios. The one in focus moves too, but only if it is still empty.
+  folder: async id => {
+    const r = await dialog.showOpenDialog(win, { properties: ['openDirectory'], defaultPath: config.folder }); if (r.canceled) return;
+    return actions.setFolder(id, r.filePaths[0]);
+  },
+  setFolder: async (id, dir) => {
+    config.folder = dir; save('config.json', config); push();
+    const s = sessions.get(id); let moved = false;
+    if (s && !s.team && !s.run && s.cwd !== dir && s.state === 'idle' && !s.draft) {
+      if (s.kind === 'chat') { if (!s.log.length) { s.cwd = dir; moved = true; } }
+      else if (!s.last && !await history.find(s.sid) && s.state === 'idle' && !s.draft) { s.cwd = dir; moved = true; await restart(s); }
+    }
+    say(moved ? `${s.name} and the new Claudios now use ${dir}` : `New Claudios will open in ${dir}`);
+  },
+  // Without an id it is the model for new Claudios.
+  model: async (id, m) => {
+    const pick = models.valid(m);
+    if (!id) { config.model = pick; save('config.json', config); return push(); }
+    const s = sessions.get(id); if (!s || s.pick === pick) return;
+    if (s.state !== 'idle' && s.state !== 'closed') { push(); return say(`${s.name} is ${WORD[s.state]}. Change its model when it is free.`); }
+    if (s.draft) { push(); return say(`Send or clear what you are typing in ${s.name} before changing its model.`); }
+    s.pick = pick;
+    if (s.kind === 'code' && s.pty) return restart(s);
+    stopProcess(s); s.model = ''; push(); // the next message opens it with the new model
+  },
+  // Tutti: the same message to several Claudios at once.
+  tutti: async (ids, t) => {
+    const text = plain(t); if (!text || !Array.isArray(ids)) return 0;
+    const sent = [], left = [];
+    for (const x of new Set(ids.map(id => sessions.get(id)).filter(Boolean))) { const why = blocked(x); if (why) left.push(why); else sent.push(deliver(x, text)); }
+    await Promise.all(sent);
+    if (left.length) say(`Sent to ${sent.length}. Skipped: ${left.join(' ')}`);
+    return sent.length;
+  },
   link: u => { try { if (new URL(u).protocol === 'https:') shell.openExternal(u); } catch {} }
 };
-for (const [n, f] of Object.entries(actions)) ipcMain.handle(n, (e, ...a) => { if (win && e.senderFrame === win.webContents.mainFrame) return f(...a); });
+for (const [n, f] of Object.entries(actions)) if (n !== 'setFolder') ipcMain.handle(n, (e, ...a) => { if (win && e.senderFrame === win.webContents.mainFrame) return f(...a); });
 
 let polling = false;
 async function poll() {

@@ -6,8 +6,9 @@
 <link rel="stylesheet" href="style.css">
 </head><body>
 <div id="bar"><h2>Status</h2><dl>
-<div><dt>Folder</dt><dd><button id="folder" title="Change the folder for new Claudios"></button></dd></div>
-<div><dt>Model</dt><dd id="model">–</dd></div><div><dt>Claudios</dt><dd id="st"></dd></div></dl>
+<div><dt>Folder</dt><dd class="fo"><span id="folder"></span><button id="chf" title="Change the folder for new Claudios">Change</button></dd></div>
+<div><dt><label for="model" id="ml">Model</label></dt><dd><select id="model"></select></dd></div>
+<div><dt><label for="mnew">Model for new ones</label></dt><dd><select id="mnew"></select></dd></div><div><dt>Claudios</dt><dd id="st"></dd></div></dl>
 <div id="tubes"></div><small id="resets"></small>
 <div id="srv"></div>
 <div id="pet" hidden role="img"><svg viewBox="0 0 120 92" aria-hidden="true"><g class="steam"><path d="M103 30q-6-6 0-12t0-12"/><path d="M111 34q-5-6 1-12t1-12"/><path d="M95 28q-6-5 0-10t0-10"/></g>
@@ -16,6 +17,7 @@
 <input id="pick" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden>
 <div id="work"><nav><div id="tabs" role="group" aria-label="Tabs"></div>
 <div class="two" role="group" aria-label="Open"><button id="nch">+ Chat</button><button id="new">+ Code</button><button id="esp">+ Team</button></div>
+<button id="tu" title="Send the same message to several Claudios at once">♫ Tutti</button>
 <button id="ht" aria-pressed="true" aria-controls="hist">History</button></nav>
 <div id="note" role="status" hidden></div><div id="grid"></div></div>
 <div id="hist"><h2>History</h2><button class="x" id="hx" aria-label="Hide history">×</button>
@@ -25,6 +27,7 @@
 <dialog id="dlg" aria-labelledby="dt"><form id="jf"><b id="dt">New scheduled task</b>
 <label>Name<input id="jn" required maxlength="80" autocomplete="off"></label>
 <label>What should Claude do each time?<textarea id="jp" required rows="4"></textarea></label>
+<label>Model<select id="jl"></select></label>
 <label>When<select id="jt"><option value="daily">Every day</option><option value="weekly">Once a week</option><option value="every">Every few minutes</option><option value="once">Just once</option></select></label>
 <label data-w="weekly">Day<select id="jd"><option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option><option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option><option value="0">Sunday</option></select></label>
 <label data-w="daily weekly">Time<input id="jh" type="time" value="09:00"></label>
@@ -33,6 +36,11 @@
 <small>Runs while Batuta is open. Anything that needs permission is denied, because nobody is there to approve it.</small>
 <p id="je" class="bad" role="alert"></p>
 <div><button type="button" id="jc">Cancel</button><button class="main">Schedule</button></div></form></dialog>
+<dialog id="tdlg" aria-labelledby="tt"><form id="tf"><b id="tt">♫ Tutti</b>
+<label>One message for all of them<textarea id="tp" required rows="4"></textarea></label>
+<fieldset id="tl"><legend>Who gets it</legend></fieldset>
+<small>Each one replies on its own and uses your limit. Give them different models to compare their answers. Ctrl+Enter sends.</small>
+<div><button type="button" id="tc">Cancel</button><button class="main" id="ts">Send</button></div></form></dialog>
 <script src="../../node_modules/@xterm/xterm/lib/xterm.js"></script>
 <script src="../../node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
 <script src="app.js"></script></body></html>

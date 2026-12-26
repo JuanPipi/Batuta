@@ -46,6 +46,11 @@ test('pet: reads the newest /buddy note, not what people type', () => {
   eq.equal(P.choose({ name: 'Pip', emoji: '🐙' }, null).emoji, '🐙');
   eq.deepEqual([P.choose(false, { kind: 'cat' }), P.choose(undefined, null)], [null, null]);
 });
+test('models: only known ones reach the command line', () => {
+  const M = require('../src/models');
+  eq.deepEqual([M.args('opus'), M.args(''), M.args('x & calc'), M.args(undefined)], [['--model', 'opus'], [], [], []]);
+  eq.deepEqual(['Opus 5.6', 'claude-haiku-5-5', 'other', null].map(M.family), ['opus', 'haiku', '', '']);
+});
 test('clean environment and .cmd', () => {
   eq.deepEqual(cleanEnv({ CLAUDECODE: '1', CLAUDE_CODE_ENTRYPOINT: 'cli', CLAUDE_CODE_USE_BEDROCK: '1', PATH: 'p' }), { CLAUDE_CODE_USE_BEDROCK: '1', PATH: 'p' });
   eq.equal(command('C:/x/claude.cmd', ['-p']).file, 'cmd.exe');

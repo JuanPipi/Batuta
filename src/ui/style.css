@@ -25,7 +25,8 @@ h2 small{font-weight:400}#bar h2,#hist h2{color:var(--ink);background:var(--bg)}
 .att{display:flex;flex-wrap:wrap;gap:8px;margin:0 12px}.att button{position:relative;padding:0;min-height:0;overflow:hidden;line-height:0}.att img{height:56px}.att button::after{content:"×";position:absolute;top:2px;right:2px;width:18px;line-height:18px;border-radius:9px;background:#000c}
 .pics{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;margin:0 0 8px}.pics img{max-height:150px;max-width:100%;border-radius:8px}
 dl{margin:0;display:grid;gap:8px}dt{color:var(--dim);font-size:13px}dd{margin:0}
-#folder{width:100%;min-height:0;padding:0;border:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#folder:hover{background:none;text-decoration:underline}
+.fo{display:flex;align-items:center;gap:8px}#folder{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#bar dd button,#bar select{min-height:28px;padding:1px 8px;font-size:13px}#bar select{width:100%;margin-top:3px;text-overflow:ellipsis}#bar label{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#tu{color:var(--gold);border-color:var(--gold)}#tl{margin:0;padding:0;border:0;max-height:240px;overflow:auto}#tl legend{padding:0 0 6px}#tl label{display:flex;align-items:center;gap:10px;padding:4px 2px}#tl span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#tl input{min-height:0;width:16px;height:16px;margin:0;accent-color:var(--a)}#tl label:has(:disabled){opacity:.5}
 #tubes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));text-align:center;font-size:13px}
 #tubes b,#tubes span{display:block;font-weight:400}#tubes span{color:var(--dim)}
 #tubes i{display:block;position:relative;width:22px;height:clamp(60px,12vh,110px);margin:9px auto 6px;border:2px solid var(--dim);border-top:0;border-radius:0 0 12px 12px;background:linear-gradient(var(--t),var(--t)) bottom/100% var(--v) no-repeat;transition:background-size .5s}

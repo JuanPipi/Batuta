@@ -109,6 +109,7 @@ function cellFor(s) {
   }
   c.el.style.setProperty('--c', color(s));
   const title = s.title || s.name, alias = s.title && !s.run && s.name !== 'Claudio' ? s.name + ' · ' : '';
+  c.el.querySelector('h2').title = s.cwd;
   const head = `${esc(alias + title)}${s.team || s.run ? '' : `<small> · ${s.kind === 'chat' ? 'chat' : 'code'}</small>`}`;
   if (c.head !== head) c.el.querySelector('h2').innerHTML = c.head = head;
   const loose = S.sessions.filter(x => !x.team && !x.run).length;
@@ -139,7 +140,7 @@ function panel(key, col, html) {
 
 function jobsView() {
   const j = S.jobs.find(x => x.id === job), r = S.sessions.find(x => x.run);
-  const list = panel('jobs', '#e3c36f', `<h2>Scheduled</h2><div class="in"><div class="acts"><button data-do="newJob" data-key="new">+ Task</button></div>${S.jobs.map(x => `<button class="row" data-do="job" data-key="${x.id}" data-v="${x.id}" aria-pressed="${x.id === job}"><b>${esc(x.name)}</b>${x.running ? '<span class="k">✻ running</span>' : x.runs[0] ? RES[x.runs[0].state] : '<span class="d">pending</span>'}<small>${esc(x.label)}<br>${x.off ? 'Paused' : x.next ? 'Next: ' + when(x.next) : 'No more runs'}</small></button>`).join('') || '<p class="d">No tasks yet. Create one here or ask a code Claudio: “every Monday at 9, summarize…”.</p>'}</div>`);
+  const list = panel('jobs', '#e3c36f', `<h2>Scheduled</h2><div class="in"><div class="acts"><button data-do="newJob" data-key="new">+ Task</button></div>${S.jobs.map(x => `<button class="row" data-do="job" data-key="${x.id}" data-v="${x.id}" aria-pressed="${x.id === job}"><b>${esc(x.name)}</b>${x.running ? '<span class="k">✻ running</span>' : x.runs[0] ? RES[x.runs[0].state] : '<span class="d">pending</span>'}<small>${esc(x.label)}${x.model ? ' · ' + esc((S.models.find(m => m.id === x.model) || {}).name || x.model) : ''}<br>${x.off ? 'Paused' : x.next ? 'Next: ' + when(x.next) : 'No more runs'}</small></button>`).join('') || '<p class="d">No tasks yet. Create one here or ask a code Claudio: “every Monday at 9, summarize…”.</p>'}</div>`);
   const out = [list];
   if (j) {
     out.push(panel('runs', '#c7a2dc', `<h2>${esc(j.name)}</h2><button class="x" data-do="noJob" aria-label="Close list">×</button><div class="in"><div class="acts"><button data-do="runJob" data-key="run"${j.running ? ' disabled' : ''}>Run now</button><button data-do="pauseJob" data-key="pause">${j.off ? 'Resume' : 'Pause'}</button><button data-do="deleteJob" data-key="del">${panel.sure === j.id ? 'Sure? Delete' : 'Delete'}</button></div>${j.running ? '<div class="row"><b>Now</b><span class="k">✻ running</span></div>' : ''}${j.runs.map(x => x.id ? `<button class="row" data-do="run" data-key="${x.id}" data-v="${x.id}" aria-pressed="${x.id === run}"><b>${when(x.at)}</b>${RES[x.state]}<small>Took ${lasted(x.ms)}</small></button>` : `<div class="row"><b>${when(x.at)}</b>${RES.missed}<small>Batuta was closed</small></div>`).join('') || (j.running ? '' : '<p class="d">It has not run yet.</p>')}</div>`));
@@ -148,13 +149,22 @@ function jobsView() {
   return out;
 }
 
+const short = m => String(m || '').replace(/^claude-/, '');
+function options(sel, value, first = 'Default', now = '') {
+  const html = [['', first], ...S.models.map(m => [m.id, m.id === value && now || m.name])].map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('');
+  if (sel.html !== html) sel.innerHTML = sel.html = html;
+  if (sel.value !== value) sel.value = value;
+}
+
 function side() {
   const loose = S.sessions.filter(s => !s.team && !s.run), team = S.sessions.filter(s => s.team), n = k => S.sessions.filter(s => s.state === k).length;
   const code = loose.filter(s => s.kind === 'code').length, w = n('waiting');
-  $('#folder').textContent = S.folder; $('#folder').title = S.folder + '\nClick to change it';
+  $('#folder').textContent = S.folder.split(/[\\/]/).filter(Boolean).pop() || S.folder; $('#folder').title = S.folder;
   $('#st').innerHTML = [code && `${code} code`, loose.length - code && `${loose.length - code} chat`, S.star && `<span class="gold">★ directing ${loose.length - 1}</span>`, team.length && `${team.length} in a team`, n('working') && `${n('working')} working`, w && `<span class="w">${w} waiting for you</span>`].filter(Boolean).join('<br>');
   const f = S.sessions.find(s => s.id === focused) || loose[0] || {};
-  $('#model').textContent = String(f.model || '–').replace(/^claude-/, '');
+  $('#ml').textContent = f.id ? `Model · ${f.name}` : 'Model';
+  options($('#model'), f.pick || '', f.model && !f.pick ? `Default · ${short(f.model)}` : 'Default', short(f.model)); $('#model').disabled = !f.id;
+  options($('#mnew'), S.model);
   const { five, week } = S.limits, tube = (v, t, l, a) => `<div role="img" aria-label="${a}: ${v == null ? 'no data' : Math.round(v) + '%'}"><b>${v == null ? '–' : Math.round(v) + '%'}</b><i style="--v:${Math.min(100, v || 0)}%;--t:${v >= 90 ? 'var(--red)' : t}"></i><span>${l}</span></div>`;
   pet(w, n('working') + S.jobs.filter(j => j.running).length, five);
   $('#tubes').innerHTML = tube(f.ctx, 'var(--b)', 'Chat', 'Chat context') + tube(five && five.used, 'var(--a)', '5 h', '5-hour usage') + tube(week && week.used, 'var(--ok)', 'Week', 'Weekly usage');
@@ -172,6 +182,8 @@ function pet(waiting, working, five) {
   p.querySelector('small').textContent = `${S.pet.name} · ${text}`;
 }
 
+const here = () => S.sessions.filter(s => view === 'main' || view === 'jobs' ? !s.team && !s.run : s.team === view);
+
 function tabs() {
   const loose = S.sessions.filter(s => !s.team && !s.run), w = l => l.some(s => s.state === 'waiting') ? ' <i class="w">● waiting</i>' : '';
   const tab = (v, label, extra = '') => `<span class="${view === v ? 'on' : ''}"><button data-v="${v}" aria-pressed="${view === v}">${label}</button>${extra}</span>`;
@@ -179,6 +191,7 @@ function tabs() {
     S.teams.map(t => tab(t.id, esc(t.name) + w(S.sessions.filter(s => s.team === t.id)), `<button data-q="${t.id}" aria-label="Close ${esc(t.name)}">×</button>`)).join('');
   if (tabs.html !== html) $('#tabs').innerHTML = tabs.html = html;
   $('#new').disabled = $('#nch').disabled = loose.length >= S.max;
+  $('#tu').disabled = here().length < 2;
   $('#note').hidden = !S.notice; $('#note').textContent = S.notice;
 }
 
@@ -221,7 +234,22 @@ const showHist = on => { $('#hist').hidden = !on; $('#ht').setAttribute('aria-pr
 $('#new').onclick = async () => { const id = await batuta.open('code'); if (id) go('main', id); };
 $('#nch').onclick = async () => { const id = await batuta.open('chat'); if (id) go('main', id); };
 $('#esp').onclick = async () => { const id = await batuta.team(); if (id) { await go(id); const l = S.sessions.find(s => s.team === id && s.lead); if (l) focus(l.id); } };
-$('#folder').onclick = () => batuta.folder();
+const current = () => (S.sessions.find(s => s.id === focused) || S.sessions.find(s => !s.team && !s.run) || {}).id;
+$('#chf').onclick = () => batuta.folder(current());
+$('#model').onchange = async e => { const id = current(); if (!id) return; await batuta.model(id, e.target.value); S = await batuta.init(); draw(); focus(id); };
+$('#mnew').onchange = e => batuta.model('', e.target.value);
+
+/* ---------- tutti ---------- */
+const FREE = { starting: 'starting', idle: 'free', working: 'working', waiting: 'waiting for you', closed: 'closed' };
+$('#tu').onclick = () => {
+  $('#tl').innerHTML = '<legend>Who gets it</legend>' + here().map(s => `<label><input type="checkbox" value="${s.id}"${s.state === 'idle' ? ' checked' : ' disabled'}><span>${esc(s.title && s.name !== 'Claudio' ? s.name + ' · ' + s.title : s.title || s.name)}</span><small>${s.state === 'idle' ? esc(short(s.model) || (S.models.find(m => m.id === s.pick) || { name: 'Default' }).name) : FREE[s.state]}</small></label>`).join('');
+  picked(); $('#tdlg').showModal(); $('#tp').focus();
+};
+const chosen = () => [...$('#tl').querySelectorAll('input:checked')].map(i => i.value);
+const picked = () => { const n = chosen().length; $('#ts').disabled = !n; $('#ts').textContent = n ? `Send to ${n}` : 'Send'; };
+$('#tl').onchange = picked; $('#tc').onclick = () => $('#tdlg').close();
+$('#tp').onkeydown = e => { if (e.key === 'Enter' && e.ctrlKey && !$('#ts').disabled) { e.preventDefault(); $('#tf').requestSubmit(); } };
+$('#tf').onsubmit = async e => { e.preventDefault(); $('#ts').disabled = true; const n = await batuta.tutti(chosen(), $('#tp').value); picked(); if (n) { $('#tp').value = ''; $('#tdlg').close(); if (view === 'jobs') { view = 'main'; draw(); } } };
 $('#tabs').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.q) batuta.closeTeam(b.dataset.q); else { view = b.dataset.v; draw(); } };
 $('#ht').onclick = () => showHist($('#hist').hidden); $('#hx').onclick = () => { showHist(false); $('#ht').focus(); };
 let ht; $('#hq').oninput = () => { clearTimeout(ht); ht = setTimeout(hist, 250); };
@@ -234,7 +262,7 @@ $('#grid').onclick = async e => {
   if (k === 'job') { job = v; run = null; batuta.run(null); draw(); }
   else if (k === 'noJob') { job = run = null; batuta.run(null); draw(); }
   else if (k === 'run') { run = v; await batuta.run(job, v); go('jobs'); }
-  else if (k === 'newJob') { $('#jf').reset(); $('#je').textContent = ''; kinds(); $('#dlg').showModal(); }
+  else if (k === 'newJob') { $('#jf').reset(); $('#je').textContent = ''; options($('#jl'), ''); kinds(); $('#dlg').showModal(); }
   else if (k === 'deleteJob') { if (panel.sure === job) { panel.sure = null; batuta.deleteJob(job); job = run = null; batuta.run(null); } else { panel.sure = job; draw(); } }
   else if (k === 'runJob' || k === 'pauseJob') batuta[k](job);
   else if (k === 'img') { const p = $('#pick'); p.value = ''; p.onchange = () => attach(id, [...p.files]); p.click(); }
@@ -246,7 +274,7 @@ $('#jt').onchange = kinds; $('#jc').onclick = () => $('#dlg').close();
 $('#jf').onsubmit = async e => {
   e.preventDefault(); const t = $('#jt').value;
   const w = t === 'every' ? { type: t, min: Number($('#jm').value) } : t === 'once' ? { type: t, date: $('#jo').value } : t === 'weekly' ? { type: t, day: Number($('#jd').value), time: $('#jh').value } : { type: t, time: $('#jh').value };
-  const bad = await batuta.addJob({ name: $('#jn').value, prompt: $('#jp').value, when: w });
+  const bad = await batuta.addJob({ name: $('#jn').value, prompt: $('#jp').value, model: $('#jl').value, when: w });
   if (bad) $('#je').textContent = bad; else $('#dlg').close();
 };
 

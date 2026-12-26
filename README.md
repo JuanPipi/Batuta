@@ -15,6 +15,8 @@ Batuta is a desktop app that runs several Claude Code sessions side by side, let
 - **Chat and Code.** Chat is for conversation and has no access to your files. Code is Claude Code in its terminal. A chat can switch to code without losing the conversation.
 - **The star.** With three or more open, the first one can split work among the others, wait for their replies and give you a single summary.
 - **Team.** A team in its own tab: a director with Data, Engine and Tests.
+- **Models.** Choose Fable, Opus, Sonnet or Haiku for each Claudio, for new ones and for each scheduled task. Changing it reopens that Claudio with the same conversation.
+- **Tutti.** One message to several Claudios at once. Give them different models and compare their answers side by side.
 - **Scheduled.** Tasks every few minutes, daily, weekly or just once, with the history and chat of each run.
 - **History.** Your Claude Code conversations, with search. One click reopens them.
 - **Images.** Paste them, drag them in or pick them with “+ img”, in both Chat and Code.
@@ -54,12 +56,14 @@ This is optional. Batuta reads `config.json` from its data folder: `%APPDATA%\Ba
   ],
   "team": [
     { "name": "Script", "role": "You write the script." },
-    { "name": "Review", "role": "You review pacing and copy." }
+    { "name": "Review", "role": "You review pacing and copy.", "model": "haiku" }
   ]
 }
 ```
 
 If you have a `/buddy` pet in Claude Code, yours appears in the Status panel with its own name: it moves when there is work and shakes when someone is waiting for you. Batuta finds it in your saved conversations, so a new pet shows up after you use Claude Code with it. To choose another one, add `"pet": { "name": "Pip", "emoji": "🦊" }`; to hide it, `"pet": false`.
+
+`model` is optional for each team member: `fable`, `opus`, `sonnet` or `haiku`.
 
 `statuspage` is for status pages built with Statuspage. `url` accepts any address that responds successfully when the service is up. `mcp` is the name of an MCP server you already have in Claude Code: it is checked every 5 minutes with `claude mcp get`, without using the model.
 
@@ -72,7 +76,7 @@ If you have a `/buddy` pet in Claude Code, yours appears in the Status panel wit
 
 ## Test
 
-`npm test` runs the quick tests. `npx electron test/e2e.js`, `npx electron test/e2e-direct.js` and `npx electron test/e2e-images.js` use Claude for real and consume a little of your limit.
+`npm test` runs the quick tests. `npx electron test/e2e.js`, `npx electron test/e2e-direct.js`, `npx electron test/e2e-images.js` and `npx electron test/e2e-tutti.js` use Claude for real and consume a little of your limit.
 
 To build the Windows installer, run `npm run dist`. It ends up in `dist`.
 
