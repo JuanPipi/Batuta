@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:">
+<title>Batuta</title>
+<link rel="stylesheet" href="../../node_modules/@xterm/xterm/css/xterm.css">
+<link rel="stylesheet" href="style.css">
+</head><body>
+<div id="bar"><h2>Estado</h2><dl>
+<div><dt>Carpeta</dt><dd><button id="folder" title="Cambiar la carpeta de los próximos Claudios"></button></dd></div>
+<div><dt>Modelo</dt><dd id="model">–</dd></div><div><dt>Claudios</dt><dd id="st"></dd></div></dl>
+<div id="tubes"></div><small id="resets"></small>
+<div id="srv"></div></div>
+<div id="work"><nav><div id="tabs" role="group" aria-label="Pestañas"></div>
+<div class="two" role="group" aria-label="Abrir"><button id="nch">+ Chat</button><button id="new">+ Código</button><button id="esp">+ Especializado</button></div>
+<button id="ht" aria-pressed="true" aria-controls="hist">Historial</button></nav>
+<div id="note" role="status" hidden></div><div id="grid"></div></div>
+<div id="hist"><h2>Historial</h2><button class="x" id="hx" aria-label="Ocultar historial">×</button>
+<input id="hq" type="search" placeholder="Buscar" aria-label="Buscar en el historial" autocomplete="off">
+<div id="hf" role="group" aria-label="Filtrar historial"><button data-t="" aria-pressed="true">Todos</button><button data-t="chat" aria-pressed="false">Chat</button><button data-t="code" aria-pressed="false">Código</button></div>
+<div id="hl"></div></div>
+<dialog id="dlg" aria-labelledby="dt"><form id="jf"><b id="dt">Nueva tarea programada</b>
+<label>Nombre<input id="jn" required maxlength="80" autocomplete="off"></label>
+<label>¿Qué hace Claude cada vez?<textarea id="jp" required rows="4"></textarea></label>
+<label>Cuándo<select id="jt"><option value="diario">Todos los días</option><option value="semanal">Una vez por semana</option><option value="cada">Cada tantos minutos</option><option value="una">Una sola vez</option></select></label>
+<label data-w="semanal">Día<select id="jd"><option value="1">Lunes</option><option value="2">Martes</option><option value="3">Miércoles</option><option value="4">Jueves</option><option value="5">Viernes</option><option value="6">Sábado</option><option value="0">Domingo</option></select></label>
+<label data-w="diario semanal">Hora<input id="jh" type="time" value="09:00"></label>
+<label data-w="cada">Minutos<input id="jm" type="number" min="5" max="10080" value="60"></label>
+<label data-w="una">Fecha y hora<input id="jo" type="datetime-local"></label>
+<small>Corre con Batuta abierta. Lo que pida permiso se rechaza, porque nadie está para aprobarlo.</small>
+<p id="je" class="bad" role="alert"></p>
+<div><button type="button" id="jc">Cancelar</button><button class="main">Programar</button></div></form></dialog>
+<script src="../../node_modules/@xterm/xterm/lib/xterm.js"></script>
+<script src="../../node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
+<script src="app.js"></script></body></html>

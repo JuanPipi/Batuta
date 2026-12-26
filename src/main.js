@@ -1,0 +1,354 @@
+const { app, BrowserWindow, ipcMain, shell, dialog, Menu } = require('electron');
+const fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto');
+const { spawn } = require('child_process');
+const pty = require('node-pty');
+const { findClaude, command, cleanEnv } = require('./claude');
+const history = require('./history'), schedule = require('./schedule'), server = require('./server'), services = require('./services');
+
+const MAX_OPEN = 6, MAX_TEAMS = 3, MAX_BUSY = 6;
+if (process.env.BATUTA_DATA) app.setPath('userData', process.env.BATUTA_DATA);
+if (!app.requestSingleInstanceLock()) app.quit();
+
+const file = n => path.join(app.getPath('userData'), n);
+const load = (n, d) => { try { return JSON.parse(fs.readFileSync(file(n), 'utf8')); } catch { return d; } };
+const save = (n, v) => { fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.writeFileSync(file(n) + '.tmp', JSON.stringify(v, null, 2)); fs.renameSync(file(n) + '.tmp', file(n)); };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+let win, srv, claude, config, quitting = false;
+const sessions = new Map();          // todo lo abierto: Claudios, equipos y ejecuciones que miras
+let teams = [], star = false, limits = {}, status = [], jobs = [], chats = new Set(), notice = '';
+const running = new Map();           // tareas programadas en curso
+
+const TEAM = [
+  { name: 'Datos', role: 'Te ocupas de los datos: que las entradas estén completas, sean correctas y no cambien.' },
+  { name: 'Motor', role: 'Te ocupas de la lógica principal: encontrar la causa del problema y corregirla.' },
+  { name: 'Pruebas', role: 'Te ocupas de las pruebas: reproducir el problema y demostrar que el arreglo funciona.' }
+];
+
+/* ---------- estado hacia la ventana ---------- */
+const send = (ch, ...a) => { if (win && !win.isDestroyed()) win.webContents.send(ch, ...a); };
+const view = s => ({ id: s.id, kind: s.kind, name: s.name, title: s.title, cwd: s.cwd, state: s.state, ctx: s.ctx, model: s.model, team: s.team, run: s.run, first: s.first, lead: s.lead, sid: s.sid });
+const live = w => w && w.resets * 1000 > Date.now() ? w : null;
+const state = () => ({
+  sessions: [...sessions.values()].map(view), teams, star, notice, folder: config.folder, status, max: MAX_OPEN,
+  limits: { five: live(limits.five), week: live(limits.week) },
+  jobs: jobs.map(j => ({ ...j, label: schedule.label(j.when), running: running.has(j.id) }))
+});
+let queued;
+const push = () => { clearTimeout(queued); queued = setTimeout(() => send('state', state()), 30); };
+const say = t => { notice = t; push(); clearTimeout(say.t); say.t = setTimeout(() => { notice = ''; push(); }, 7000); };
+
+/* ---------- sesiones ---------- */
+const loose = () => [...sessions.values()].filter(s => !s.team && !s.run);
+const busy = () => [...sessions.values()].filter(s => s.state === 'working' || s.state === 'waiting').length + running.size;
+
+function create(o) {
+  const s = { id: crypto.randomUUID(), sid: o.sid || crypto.randomUUID(), kind: 'code', name: 'Claudio', title: '', cwd: config.folder, state: 'starting', ctx: null, model: '', token: crypto.randomBytes(24).toString('hex'), log: [], cols: 80, rows: 24, last: '', ...o };
+  if (!fs.existsSync(s.cwd)) s.cwd = config.folder;
+  sessions.set(s.id, s);
+  return s;
+}
+
+function sessionFiles(s) {
+  const dir = file('sesiones'); fs.mkdirSync(dir, { recursive: true });
+  const curl = process.platform === 'win32' ? 'curl.exe' : 'curl', base = `http://127.0.0.1:${srv.port}`;
+  const post = kind => `${curl} -s -m 3 --data-binary "@-" ${base}/${kind}/${s.token}`;
+  const hook = [{ hooks: [{ type: 'command', command: post('hook'), timeout: 5 }] }];
+  const settings = path.join(dir, s.id + '.settings.json'), mcp = path.join(dir, s.id + '.mcp.json');
+  fs.writeFileSync(settings, JSON.stringify({
+    statusLine: { type: 'command', command: post('status') },
+    hooks: Object.fromEntries(['SessionStart', 'UserPromptSubmit', 'PermissionRequest', 'PostToolUse', 'Stop'].map(h => [h, hook]))
+  }), { mode: 0o600 });
+  fs.writeFileSync(mcp, JSON.stringify({ mcpServers: { batuta: { type: 'http', url: base + '/mcp', headers: { Authorization: 'Bearer ' + s.token } } } }), { mode: 0o600 });
+  return { settings, mcp };
+}
+
+function startCode(s, resume) {
+  const f = sessionFiles(s);
+  const args = [resume ? '--resume' : '--session-id', s.sid, '--settings', f.settings, '--mcp-config', f.mcp];
+  if (s.role) args.push('--append-system-prompt', s.role);
+  if (s.first || s.lead) args.push('--allowedTools', 'mcp__batuta__listar_claudios,mcp__batuta__encargar,mcp__batuta__esperar_respuestas');
+  const c = command(claude, args);
+  s.state = 'starting'; s.draft = false;
+  try { s.pty = pty.spawn(c.file, c.args, { name: 'xterm-256color', cols: s.cols, rows: s.rows, cwd: s.cwd, env: { ...cleanEnv(), COLORTERM: 'truecolor' } }); }
+  catch (e) { s.state = 'closed'; send('data', s.id, `\r\nNo se pudo abrir Claude Code: ${e.message}\r\n`); return push(); }
+  const p = s.pty;
+  p.onData(d => {
+    const t = [...d.matchAll(/\x1b\]0;([^\x07\x1b]*)/g)].pop();
+    if (t) { s.spin = /^[\u2800-\u28ff]/.test(t[1]); if (s.spin && s.state === 'idle') { s.state = 'working'; push(); } }
+    send('data', s.id, d);
+  });
+  p.onExit(() => { if (s.pty !== p) return; s.pty = null; s.state = 'closed'; push(); });
+  push();
+}
+
+function stopProcess(s) {
+  const p = s.pty; s.pty = null; if (p) try { p.kill(); } catch {}
+  const c = s.child; s.child = null; if (c) try { c.kill(); } catch {}
+}
+
+function input(s, data) {
+  if (!s.pty) return;
+  if (data === '\r') s.draft = false;
+  else if (!data.startsWith('\x1b')) s.draft = data !== '\x03';
+  s.pty.write(data);
+  // Al cancelar o responder un permiso no llega aviso: se mira si Claude sigue girando.
+  if ((data === '\x1b' || data === '\x03' || s.state === 'waiting') && (s.state === 'working' || s.state === 'waiting')) {
+    clearTimeout(s.settle);
+    s.settle = setTimeout(() => { if (s.pty && !s.spin && s.state === 'working') { s.state = 'idle'; push(); } else if (s.pty && s.spin && s.state === 'waiting') { s.state = 'working'; push(); } }, 2000);
+  }
+}
+
+/* ---------- modo Chat: Claude Code sin herramientas ---------- */
+function startChat(s) {
+  const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--tools', '', '--strict-mcp-config', s.saved ? '--resume' : '--session-id', s.sid];
+  const c = command(claude, args);
+  const p = s.child = spawn(c.file, c.args, { cwd: s.cwd, env: cleanEnv(), windowsHide: true });
+  let buf = '', err = '';
+  p.stdout.setEncoding('utf8'); p.stderr.setEncoding('utf8');
+  p.stdin.on('error', () => {});
+  p.stderr.on('data', d => { err = (err + d).slice(-600); });
+  p.stdout.on('data', d => {
+    buf += d; const lines = buf.split('\n'); buf = lines.pop();
+    for (const l of lines) { let m; try { m = JSON.parse(l); } catch { continue; } if (s.child === p) chatEvent(s, m); }
+  });
+  const gone = why => { if (s.child !== p) return; s.child = null; if (s.state === 'working') { s.log.push({ who: 'e', text: why || 'Claude se cerró antes de responder.' }); s.state = 'idle'; chat(s); } push(); };
+  p.on('error', e => gone(e.message)); p.on('close', () => gone(err.trim()));
+}
+
+const chat = s => send('chat', s.id, s.log, s.state === 'working');
+
+function chatEvent(s, m) {
+  if (m.type === 'system' && m.subtype === 'init') { s.saved = true; s.model = m.model; }
+  else if (m.type === 'stream_event' && m.event.delta && m.event.delta.type === 'text_delta') {
+    if (!s.live) { s.live = { who: 'c', text: '' }; s.log.push(s.live); }
+    s.live.text += m.event.delta.text;
+    if (!s.tick) s.tick = setTimeout(() => { s.tick = null; chat(s); }, 60);
+  } else if (m.type === 'assistant') {
+    const t = (m.message.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
+    if (t) { if (s.live) s.live.text = t; else s.log.push({ who: 'c', text: t }); s.last = t; }
+    s.live = null; s.usage = m.message.usage;
+  } else if (m.type === 'rate_limit_event') {
+    const w = m.rate_limit_info && m.rate_limit_info.unifiedWindows || {};
+    setLimits(w.five_hour && { used: w.five_hour.utilization * 100, resets: w.five_hour.resetsAt }, w.seven_day && { used: w.seven_day.utilization * 100, resets: w.seven_day.resetsAt });
+  } else if (m.type === 'result') {
+    const u = s.usage, size = Math.max(0, ...Object.values(m.modelUsage || {}).map(x => x.contextWindow || 0));
+    if (u && size) s.ctx = Math.min(100, ((u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.output_tokens || 0)) / size * 100);
+    if (m.is_error) s.log.push({ who: 'e', text: String(m.result || 'Claude devolvió un error.') });
+    s.live = null; s.state = 'idle'; chat(s); push();
+  }
+}
+
+function talk(s, text, from) {
+  if (s.state === 'working' || !text.trim()) return false;
+  if (!s.log.length && !s.title) s.title = text.trim().split(/\s+/).slice(0, 5).join(' ');
+  s.log.push({ who: from ? 'm' : 'u', text }); s.state = 'working'; s.last = '';
+  if (!s.run) { chats.add(s.sid); save('chats.json', [...chats]); }
+  if (!s.child) startChat(s);
+  s.child.stdin.write(JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text }] } }) + '\n');
+  chat(s); push();
+  return true;
+}
+
+/* ---------- avisos de Claude Code ---------- */
+function onHook(s, h) {
+  if (h.session_id) s.sid = h.session_id;
+  const e = h.hook_event_name;
+  if (e === 'SessionStart') { if (s.state === 'starting') s.state = 'idle'; }
+  else if (e === 'UserPromptSubmit') { s.state = 'working'; s.last = ''; s.draft = false; }
+  else if (e === 'PermissionRequest') s.state = 'waiting';
+  else if (e === 'PostToolUse') { if (s.state === 'waiting') s.state = 'working'; }
+  else if (e === 'Stop') { s.state = 'idle'; s.last = h.last_assistant_message || ''; s.done = Date.now(); }
+  push();
+}
+function onStatus(s, d) {
+  const r = d.rate_limits || {}, w = x => x && x.used_percentage != null && { used: x.used_percentage, resets: x.resets_at };
+  if (d.context_window && d.context_window.used_percentage != null) s.ctx = d.context_window.used_percentage;
+  if (d.model) s.model = d.model.display_name;
+  setLimits(w(r.five_hour), w(r.seven_day)); push();
+}
+function setLimits(five, week) {
+  if (five) limits.five = five; if (week) limits.week = week;
+  if (five || week) save('limites.json', limits);
+}
+
+/* ---------- la batuta: herramientas para dirigir y programar ---------- */
+const T = (name, description, properties = {}, required = []) => ({ name, description, inputSchema: { type: 'object', properties, required } });
+const LEAD = [
+  T('listar_claudios', 'Lista los Claudios que puedes dirigir y si están libres.'),
+  T('encargar', 'Le da un encargo a un Claudio libre. No espera la respuesta: usa esperar_respuestas.', { claudio: { type: 'string', description: 'Nombre exacto según listar_claudios' }, encargo: { type: 'string', description: 'Qué hacer, con todo el contexto que necesita y cómo saber que terminó' } }, ['claudio', 'encargo']),
+  T('esperar_respuestas', 'Espera hasta 45 segundos y devuelve lo que respondieron. Si alguno sigue trabajando, vuelve a llamarla.', { claudios: { type: 'array', items: { type: 'string' } } }, ['claudios'])
+];
+const PLAN = [
+  T('programar_tarea', 'Programa una tarea que Batuta ejecutará sola mientras esté abierta. Solo si el usuario lo pidió.', {
+    nombre: { type: 'string' }, instruccion: { type: 'string', description: 'Lo que hará Claude cada vez, completo y sin depender de esta charla' }, carpeta: { type: 'string', description: 'Carpeta de trabajo, opcional' },
+    horario: { type: 'object', description: 'Uno de: {type:"cada",min:30} | {type:"diario",hora:"09:00"} | {type:"semanal",dia:1,hora:"09:00"} (0 es domingo) | {type:"una",fecha:"2026-01-31T10:00"} en hora local', properties: { type: { type: 'string', enum: ['cada', 'diario', 'semanal', 'una'] }, min: { type: 'integer' }, hora: { type: 'string' }, dia: { type: 'integer' }, fecha: { type: 'string' } }, required: ['type'] }
+  }, ['nombre', 'instruccion', 'horario']),
+  T('listar_tareas', 'Lista las tareas programadas en Batuta.')
+];
+const tools = s => [...(s.first || s.lead ? LEAD : []), ...PLAN];
+const crew = s => s.lead ? [...sessions.values()].filter(x => x.team === s.team && x !== s) : s.first && star ? loose().filter(x => x !== s) : [];
+const WORD = { starting: 'abriéndose', idle: 'libre', working: 'trabajando', waiting: 'esperando un permiso del usuario', closed: 'cerrado' };
+
+async function call(s, name, a) {
+  if (name === 'programar_tarea') { const j = addJob({ name: a.nombre, prompt: a.instruccion, cwd: a.carpeta, when: a.horario }); return `Programada: ${j.name}. ${schedule.label(j.when)}. Próxima: ${new Date(j.next).toLocaleString('es')}. Corre solo con Batuta abierta y sin poder pedir permisos.`; }
+  if (name === 'listar_tareas') return jobs.map(j => `${j.name}: ${schedule.label(j.when)}${j.off ? ' (en pausa)' : ''}`).join('\n') || 'No hay tareas.';
+  if (!s.first && !s.lead) throw Error('Este Claudio no dirige.');
+  if (s.first && !star) throw Error('La estrella está apagada. El usuario tiene que activarla en Batuta para que dirijas.');
+  const team = crew(s), who = n => { const x = team.find(x => x.name.toLowerCase() === String(n).toLowerCase()); if (!x) throw Error(`No hay un Claudio llamado "${n}".`); return x; };
+  if (name === 'listar_claudios') return team.map(x => `${x.name}: ${WORD[x.state]}, modo ${x.kind === 'chat' ? 'chat (sin archivos)' : 'código en ' + x.cwd}`).join('\n') || 'No hay otros Claudios abiertos.';
+  if (name === 'encargar') {
+    const x = who(a.claudio), text = String(a.encargo || '').replace(/[\x00-\x08\x0b-\x1f\x7f]/g, ' ').trim();
+    if (!text) throw Error('El encargo está vacío.');
+    // Solo a quien está libre: un Enter de más podría aceptar un permiso en nombre del usuario.
+    if (x.state !== 'idle') throw Error(`${x.name} está ${WORD[x.state]}. Prueba más tarde.`);
+    if (x.draft) throw Error(`El usuario está escribiendo en ${x.name}. Prueba más tarde.`);
+    if (busy() >= MAX_BUSY) throw Error(`Ya hay ${MAX_BUSY} trabajando. Espera a que termine alguno.`);
+    if (x.kind === 'chat') talk(x, text, s.name);
+    else {
+      x.state = 'working'; x.last = ''; push();
+      x.pty.write(`\x1b[200~★ Encargo de ${s.name}: ${text}\x1b[201~`); await wait(250);
+      if (x.pty) x.pty.write('\r');
+    }
+    return `Encargado a ${x.name}.`;
+  }
+  if (name === 'esperar_respuestas') {
+    const list = (a.claudios || []).map(who), until = Date.now() + 45000;
+    while (Date.now() < until && list.some(x => x.state === 'working')) await wait(500);
+    const out = [];
+    for (const x of list) {
+      if (x.state === 'working' || x.state === 'waiting' || x.state === 'starting') { out.push(`## ${x.name}\n(sigue ${WORD[x.state]})`); continue; }
+      const last = x.last || ((await history.read(x.sid)).filter(m => m.who === 'c').pop() || {}).text || '(sin respuesta)';
+      out.push(`## ${x.name}\n${last.slice(0, 12000)}`);
+    }
+    return out.join('\n\n');
+  }
+  throw Error('Herramienta desconocida.');
+}
+
+/* ---------- programados ---------- */
+const saveJobs = () => { save('tareas.json', jobs); push(); };
+function addJob({ name, prompt, cwd, when }) {
+  const bad = schedule.check(when); if (bad) throw Error(bad);
+  if (!String(name || '').trim() || !String(prompt || '').trim()) throw Error('Faltan el nombre o la instrucción.');
+  if (cwd && !fs.existsSync(cwd)) throw Error('Esa carpeta no existe.');
+  const j = { id: crypto.randomUUID(), name: String(name).trim().slice(0, 80), prompt: String(prompt).trim(), cwd: cwd || config.folder, when, off: false, next: schedule.next(when, Date.now()), runs: [] };
+  if (!j.next) throw Error('Esa fecha ya pasó.');
+  jobs.push(j); saveJobs(); return j;
+}
+function record(j, r) { j.runs.unshift(r); j.runs.length = Math.min(j.runs.length, 50); saveJobs(); }
+
+function runJob(j) {
+  if (running.has(j.id)) return;
+  const at = Date.now(), id = crypto.randomUUID();
+  // Sin nadie delante, lo que pida permiso se rechaza en vez de quedar esperando.
+  const c = command(claude, ['-p', '--output-format', 'json', '--session-id', id, '--permission-prompts', 'none']);
+  const p = spawn(c.file, c.args, { cwd: fs.existsSync(j.cwd) ? j.cwd : config.folder, env: cleanEnv(), windowsHide: true });
+  running.set(j.id, p); push();
+  let out = '', err = '', over = false;
+  p.stdout.setEncoding('utf8'); p.stderr.setEncoding('utf8'); p.stdin.on('error', () => {});
+  p.stdout.on('data', d => { out += d; }); p.stderr.on('data', d => { err = (err + d).slice(-600); });
+  const limit = setTimeout(() => { err = 'Se cortó: pasó de 20 minutos.'; p.kill(); }, 20 * 60000);
+  const end = (code, e) => {
+    if (over) return; over = true; clearTimeout(limit); running.delete(j.id);
+    if (quitting || !jobs.includes(j)) return;
+    let r = {}; try { r = JSON.parse(out); if (Array.isArray(r)) r = r.find(x => x.type === 'result') || {}; } catch {}
+    const denied = (r.permission_denials || []).length;
+    record(j, { id, at, ms: Date.now() - at, state: code === 0 && !r.is_error ? denied ? 'denied' : 'ok' : 'bad', error: code === 0 && !r.is_error ? '' : String(e || r.result || err || 'Falló').slice(0, 600) });
+  };
+  p.on('error', e => end(1, e.message)); p.on('close', c => end(c));
+  p.stdin.end(j.prompt);
+}
+
+function tick() {
+  const now = Date.now(); let changed = false;
+  for (const j of jobs) {
+    if (j.off || !j.next || j.next > now) continue;
+    if (now - j.next > 5 * 60000) j.runs.unshift({ id: null, at: j.next, ms: 0, state: 'missed' });
+    else if (busy() >= MAX_BUSY) continue; // se intenta de nuevo en el próximo turno
+    else runJob(j);
+    j.next = schedule.next(j.when, now); changed = true;
+  }
+  if (changed) saveJobs();
+}
+
+/* ---------- acciones de la ventana ---------- */
+function freeName() { const used = loose().map(s => s.name); let n = 2; while (used.includes('Claudio ' + n)) n++; return 'Claudio ' + n; }
+function room() { if (loose().length < MAX_OPEN) return true; say(`Ya tienes ${MAX_OPEN} abiertos. Cierra uno para abrir otro.`); return false; }
+
+const actions = {
+  init: () => ({ ...state(), claude: !!claude }),
+  open: kind => { if (!room()) return null; const s = create({ kind: kind === 'chat' ? 'chat' : 'code', name: freeName() }); if (s.kind === 'chat') { s.state = 'idle'; push(); } else startCode(s); return s.id; },
+  team: () => {
+    if (teams.length >= MAX_TEAMS) { say(`Hasta ${MAX_TEAMS} equipos a la vez.`); return null; }
+    const id = crypto.randomUUID(), crewDef = (config.team || TEAM).slice(0, 4), names = crewDef.map(t => t.name).join(', ');
+    teams.push({ id, name: 'Especializado' });
+    const lead = create({ name: 'Director', team: id, lead: true, role: `Diriges un equipo en Batuta: ${names}. Cuando el usuario te cuente un problema, reparte partes distintas con la herramienta encargar, espera con esperar_respuestas, revisa lo que entreguen y da un solo resumen. No integres cambios grandes sin preguntar.` });
+    startCode(lead);
+    for (const t of crewDef) startCode(create({ name: t.name, team: id, role: `Eres ${t.name}, parte de un equipo en Batuta. ${t.role} Haz solo tu parte y termina con un resumen corto de lo que encontraste o cambiaste.` }));
+    return id;
+  },
+  closeTeam: id => { for (const s of [...sessions.values()]) if (s.team === id) { stopProcess(s); sessions.delete(s.id); } teams = teams.filter(t => t.id !== id); push(); },
+  close: id => { const s = sessions.get(id); if (!s || s.first) return; if (s.lead) return actions.closeTeam(s.team); stopProcess(s); sessions.delete(id); if (loose().length < 3) star = false; push(); },
+  input: (id, d) => { const s = sessions.get(id); if (s && typeof d === 'string') input(s, d); },
+  resize: (id, c, r) => { const s = sessions.get(id); if (!s || !(c > 1 && r > 1 && c < 1000 && r < 1000)) return; s.cols = c; s.rows = r; if (s.pty) try { s.pty.resize(c, r); } catch {} },
+  title: (id, t) => { const s = sessions.get(id); if (!s || s.kind !== 'code') return; const v = String(t).replace(/^[^\p{L}\p{N}]+/u, '').slice(0, 60); if (v !== s.title && !/^claude( code)?$|claude\.(exe|cmd)|^[a-z]:\\|cmd\.exe/i.test(v)) { s.title = v; const m = s.lead && teams.find(x => x.id === s.team); if (m && v) m.name = v; push(); } },
+  talk: (id, t) => { const s = sessions.get(id); return !!s && s.kind === 'chat' && talk(s, String(t)); },
+  chat: id => { const s = sessions.get(id); return s ? s.log : []; },
+  stop: id => { const s = sessions.get(id); if (!s || s.kind !== 'chat') return; stopProcess(s); s.live = null; s.state = 'idle'; s.log.push({ who: 'e', text: 'Detenido.' }); chat(s); push(); },
+  toCode: async id => { const s = sessions.get(id); if (!s || s.kind !== 'chat' || s.state === 'working') return; stopProcess(s); await wait(300); s.kind = 'code'; chats.delete(s.sid); save('chats.json', [...chats]); startCode(s, !!await history.find(s.sid)); },
+  reopen: async id => { const s = sessions.get(id); if (s && s.kind === 'code' && !s.pty) startCode(s, !!await history.find(s.sid)); },
+  star: () => { star = !star && loose().length > 2; push(); },
+  history: async (q, f) => {
+    const mine = new Set(jobs.flatMap(j => j.runs.map(r => r.id))), open = new Set([...sessions.values()].map(s => s.sid));
+    return (await history.list(String(q || ''))).filter(h => !mine.has(h.id)).map(h => ({ ...h, chat: chats.has(h.id), open: open.has(h.id) })).filter(h => f === 'chat' ? h.chat : f === 'code' ? !h.chat : true).slice(0, 150);
+  },
+  recall: async sid => {
+    const was = [...sessions.values()].find(s => s.sid === sid); if (was) return was.id;
+    const h = (await history.list()).find(h => h.id === sid); if (!h || !room()) return null;
+    const isChat = chats.has(sid), s = create({ sid, kind: isChat ? 'chat' : 'code', name: freeName(), title: h.title, cwd: h.cwd || config.folder });
+    if (isChat) { s.log = await history.read(sid); s.saved = true; s.state = 'idle'; push(); } else startCode(s, true);
+    return s.id;
+  },
+  addJob: j => { try { addJob(j || {}); return ''; } catch (e) { return e.message; } },
+  runJob: id => { const j = jobs.find(j => j.id === id); if (j) runJob(j); },
+  pauseJob: id => { const j = jobs.find(j => j.id === id); if (!j) return; j.off = !j.off; if (!j.off) j.next = schedule.next(j.when, Date.now()); saveJobs(); },
+  deleteJob: id => { jobs = jobs.filter(j => j.id !== id); saveJobs(); },
+  run: async (jid, rid) => {
+    for (const s of [...sessions.values()]) if (s.run) { stopProcess(s); sessions.delete(s.id); }
+    const j = jobs.find(j => j.id === jid), r = j && j.runs.find(r => r.id === rid); push(); if (!r) return null;
+    const s = create({ sid: rid, kind: 'chat', run: true, name: j.name, cwd: j.cwd, state: 'idle', saved: true, log: await history.read(rid) });
+    if (r.error) s.log.push({ who: 'e', text: r.error });
+    if (r.state === 'denied') s.log.push({ who: 'e', text: 'Algunas acciones pedían permiso y se rechazaron, porque corrió sola.' });
+    push(); return s.id;
+  },
+  folder: async () => { const r = await dialog.showOpenDialog(win, { properties: ['openDirectory'], defaultPath: config.folder }); if (!r.canceled) { config.folder = r.filePaths[0]; save('config.json', config); push(); } },
+  link: u => { try { if (new URL(u).protocol === 'https:') shell.openExternal(u); } catch {} }
+};
+for (const [n, f] of Object.entries(actions)) ipcMain.handle(n, (e, ...a) => { if (win && e.senderFrame === win.webContents.mainFrame) return f(...a); });
+
+async function poll() { status = await Promise.all((config.services || services.DEFAULTS).slice(0, 8).map(services.check)); push(); }
+
+app.whenReady().then(async () => {
+  Menu.setApplicationMenu(null);
+  config = { folder: os.homedir(), ...load('config.json', {}) };
+  if (!fs.existsSync(config.folder)) config.folder = os.homedir();
+  limits = load('limites.json', {}); jobs = load('tareas.json', []); chats = new Set(load('chats.json', []));
+  fs.rmSync(file('sesiones'), { recursive: true, force: true });
+  claude = findClaude(config.claudePath);
+  srv = await server.start({ byToken: t => [...sessions.values()].find(s => s.token === t), onHook, onStatus, tools, call });
+  win = new BrowserWindow({ width: 1440, height: 860, minWidth: 760, minHeight: 520, backgroundColor: '#000000', title: 'Batuta', icon: path.join(__dirname, '..', 'assets', 'batuta.ico'), show: false,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false } });
+  win.webContents.setWindowOpenHandler(({ url }) => { actions.link(url); return { action: 'deny' }; });
+  win.webContents.on('will-navigate', e => e.preventDefault());
+  win.once('ready-to-show', () => { win.maximize(); win.show(); });
+  if (claude) startCode(create({ first: true }));
+  await win.loadFile(path.join(__dirname, 'ui', 'index.html'));
+  poll(); setInterval(poll, 60000);
+  if (claude) { tick(); setInterval(tick, 15000); }
+});
+app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+app.on('window-all-closed', () => app.quit());
+app.on('before-quit', () => { quitting = true; for (const s of sessions.values()) stopProcess(s); for (const p of running.values()) p.kill(); if (srv) srv.close(); });
+
+module.exports = { actions, sessions, call, state, window: () => win };
